@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using AutoMapper;
 using Moq;
 using NUnit.Framework;
 using Ptp.Business.Dtos.Reference;
+using Ptp.Business.Mapping;
 using Ptp.Business.Services;
 using Ptp.Common.Localization;
 using Ptp.Data.Entities;
@@ -25,7 +27,14 @@ namespace Ptp.Business.Tests.Services {
         [SetUp]
         public void SetUp() {
             m_repositoryMock = new Mock<IReferenceDataRepository>();
-            m_service = new ReferenceDataService(m_repositoryMock.Object, new ResourceMessageLocalizer());
+            MapperConfiguration mapperConfig = new MapperConfiguration(cfg => {
+                cfg.AddProfile<ReferenceDataMappingProfile>();
+            });
+            IMapper mapper = mapperConfig.CreateMapper();
+            m_service = new ReferenceDataService(
+                m_repositoryMock.Object,
+                new ResourceMessageLocalizer(),
+                mapper);
         }
 
         [Test]

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using AutoMapper;
 using Ptp.Business.Dtos.Reference;
 using Ptp.Business.Interfaces;
+using Ptp.Business.Mapping;
 using Ptp.Common.Enums;
 using Ptp.Common.Interfaces;
 using Ptp.Data.Entities;
@@ -16,14 +18,19 @@ namespace Ptp.Business.Services {
 
         private readonly IReferenceDataRepository m_referenceDataRepository;
         private readonly IMessageLocalizer m_localizer;
+        private readonly IMapper m_mapper;
 
         #endregion Fields
 
         #region Constructors
 
-        public ReferenceDataService(IReferenceDataRepository referenceDataRepository, IMessageLocalizer localizer) {
+        public ReferenceDataService(
+            IReferenceDataRepository referenceDataRepository,
+            IMessageLocalizer localizer,
+            IMapper mapper) {
             m_referenceDataRepository = referenceDataRepository;
             m_localizer = localizer;
+            m_mapper = mapper;
         }
 
         #endregion Constructors
@@ -40,26 +47,8 @@ namespace Ptp.Business.Services {
             IReadOnlyList<Currency> currencies = await m_referenceDataRepository.GetAllCurrenciesAsync(
                 cancellationToken);
 
-            List<CountryDto> countryDtos = new List<CountryDto>(countries.Count);
-            foreach (Country country in countries) {
-                countryDtos.Add(new CountryDto {
-                    Id = country.Id,
-                    Code = country.Code,
-                    Name = isFrench ? country.NameFr : country.NameEn,
-                    FlagCode = country.FlagCode
-                });
-            }
-
-            List<CurrencyDto> currencyDtos = new List<CurrencyDto>(currencies.Count);
-            foreach (Currency currency in currencies) {
-                currencyDtos.Add(new CurrencyDto {
-                    Id = currency.Id,
-                    Code = currency.Code,
-                    Name = isFrench ? currency.NameFr : currency.NameEn,
-                    Symbol = currency.Symbol
-                });
-            }
-
+            List<CountryDto> countryDtos = m_mapper.MapWithCulture<List<CountryDto>>(countries, isFrench);
+            List<CurrencyDto> currencyDtos = m_mapper.MapWithCulture<List<CurrencyDto>>(currencies, isFrench);
             List<StatusOptionDto> statusDtos = BuildStatusOptions(culture);
 
             return new ReferenceDataDto {
@@ -83,16 +72,7 @@ namespace Ptp.Business.Services {
                 return Array.Empty<PlaceDto>();
             }
 
-            List<PlaceDto> placeDtos = new List<PlaceDto>(places.Count);
-            foreach (Place place in places) {
-                placeDtos.Add(new PlaceDto {
-                    Id = place.Id,
-                    CountryId = place.CountryId,
-                    Name = isFrench ? place.NameFr : place.NameEn
-                });
-            }
-
-            return placeDtos;
+            return m_mapper.MapWithCulture<List<PlaceDto>>(places, isFrench);
         }
 
         private List<StatusOptionDto> BuildStatusOptions(CultureInfo culture) {

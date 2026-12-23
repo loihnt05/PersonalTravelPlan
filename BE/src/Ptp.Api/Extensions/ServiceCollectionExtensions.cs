@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ptp.Api.Models;
 using Ptp.Business.Interfaces;
+using Ptp.Business.Mapping;
 using Ptp.Business.Options;
 using Ptp.Business.Services;
 using Ptp.Business.Validators;
@@ -43,6 +44,8 @@ namespace Ptp.Api.Extensions {
             });
 
             services.Configure<SearchOptions>(configuration.GetSection(SearchOptions.SECTION_NAME));
+
+            services.AddAutoMapper(typeof(JourneyMappingProfile).Assembly);
 
             services.AddSingleton<IMessageLocalizer, ResourceMessageLocalizer>();
 
