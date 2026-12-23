@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,21 +12,19 @@ using Ptp.Common.Constants;
 using Ptp.Common.Interfaces;
 
 namespace Ptp.Api.Controllers {
-    [ApiController]
     [Route("api/journeys")]
-    public sealed class JourneysController : ControllerBase {
+    public sealed class JourneysController : BaseApiController {
         #region Fields
 
         private readonly IJourneyService m_journeyService;
-        private readonly IMessageLocalizer m_localizer;
 
         #endregion Fields
 
         #region Constructors
 
-        public JourneysController(IJourneyService journeyService, IMessageLocalizer localizer) {
+        public JourneysController(IJourneyService journeyService, IMessageLocalizer localizer)
+            : base(localizer) {
             m_journeyService = journeyService;
-            m_localizer = localizer;
         }
 
         #endregion Constructors
@@ -35,56 +32,46 @@ namespace Ptp.Api.Controllers {
         #region Methods
 
         [HttpGet]
-        [ProducesResponseType(typeof(ApiResponse<PagedResultDto<JourneyListItemDto>>), StatusCodes.Status200OK)]
-        public async Task<ActionResult<ApiResponse<PagedResultDto<JourneyListItemDto>>>> SearchAsync(
+        [ProducesResponseType(typeof(PagedApiResponse<JourneyListItemDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SearchAsync(
             [FromQuery] JourneySearchRequestDto request,
             CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
             PagedResultDto<JourneyListItemDto> result = await m_journeyService.SearchAsync(
                 request,
-                culture,
+                CurrentCulture,
                 cancellationToken);
 
             string messageKey = result.Items.Count == 0
                 ? LocalizationKeys.RESPONSE_JOURNEYS_EMPTY
                 : LocalizationKeys.RESPONSE_JOURNEYS_RETRIEVED;
-            string message = m_localizer.GetText(messageKey, culture);
-
-            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, result));
+            return PagedResponse(result, messageKey);
         }
 
         [HttpGet("{id:long}", Name = "GetJourneyById")]
         [ProducesResponseType(typeof(ApiResponse<JourneyDetailDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<ApiResponse<JourneyDetailDto>>> GetByIdAsync(
-            long id,
-            CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
-            JourneyDetailDto result = await m_journeyService.GetByIdAsync(id, culture, cancellationToken);
-            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_RETRIEVED, culture);
-
-            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, result));
+        public async Task<IActionResult> GetByIdAsync(long id, CancellationToken cancellationToken) {
+            JourneyDetailDto result = await m_journeyService.GetByIdAsync(id, CurrentCulture, cancellationToken);
+            return OkResponse(result, LocalizationKeys.RESPONSE_JOURNEY_RETRIEVED);
         }
 
         [HttpPost]
         [Consumes("application/json")]
         [ProducesResponseType(typeof(ApiResponse<JourneyDetailDto>), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
-        public async Task<ActionResult<ApiResponse<JourneyDetailDto>>> CreateAsync(
+        public async Task<IActionResult> CreateAsync(
             [FromBody] CreateJourneyRequestDto request,
             CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
             JourneyDetailDto created = await m_journeyService.CreateAsync(
                 request,
-                culture,
+                CurrentCulture,
                 cancellationToken);
 
-            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_CREATED, culture);
-            ApiResponse<JourneyDetailDto> envelope = BuildSuccessEnvelope(
-                StatusCodes.Status201Created,
-                message,
-                created);
-            return CreatedAtRoute("GetJourneyById", new { id = created.Id }, envelope);
+            return CreatedResponse(
+                "GetJourneyById",
+                new { id = created.Id },
+                created,
+                LocalizationKeys.RESPONSE_JOURNEY_CREATED);
         }
 
         [HttpPut("{id:long}")]
@@ -93,19 +80,17 @@ namespace Ptp.Api.Controllers {
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<ApiResponse<JourneyDetailDto>>> UpdateAsync(
+        public async Task<IActionResult> UpdateAsync(
             long id,
             [FromBody] UpdateJourneyRequestDto request,
             CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
             JourneyDetailDto updated = await m_journeyService.UpdateAsync(
                 id,
                 request,
-                culture,
+                CurrentCulture,
                 cancellationToken);
 
-            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_UPDATED, culture);
-            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, updated));
+            return OkResponse(updated, LocalizationKeys.RESPONSE_JOURNEY_UPDATED);
         }
 
         [HttpDelete("{id:long}")]
@@ -113,20 +98,17 @@ namespace Ptp.Api.Controllers {
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<ApiResponse<DeleteResultDto>>> DeleteAsync(
+        public async Task<IActionResult> DeleteAsync(
             long id,
             [FromQuery] string? rowVersion,
             CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
-            await m_journeyService.DeleteAsync(id, rowVersion ?? string.Empty, culture, cancellationToken);
+            await m_journeyService.DeleteAsync(id, rowVersion ?? string.Empty, CurrentCulture, cancellationToken);
 
-            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_DELETED, culture);
             DeleteResultDto data = new DeleteResultDto {
                 DeletedIds = new long[] { id },
                 DeletedCount = 1
             };
-
-            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, data));
+            return OkResponse(data, LocalizationKeys.RESPONSE_JOURNEY_DELETED);
         }
 
         [HttpPost("bulk-delete")]
@@ -134,27 +116,20 @@ namespace Ptp.Api.Controllers {
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<ApiResponse<DeleteResultDto>>> BulkDeleteAsync(
+        public async Task<IActionResult> BulkDeleteAsync(
             [FromBody] BulkDeleteJourneysRequestDto request,
             CancellationToken cancellationToken) {
-            CultureInfo culture = CultureInfo.CurrentUICulture;
-            await m_journeyService.BulkDeleteAsync(request, culture, cancellationToken);
+            await m_journeyService.BulkDeleteAsync(request, CurrentCulture, cancellationToken);
 
             List<long> deletedIds = (request.Items ?? new List<DeleteJourneyItemDto>())
                 .Select(item => item.Id)
                 .Distinct()
                 .ToList();
-            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEYS_BULK_DELETED, culture);
             DeleteResultDto data = new DeleteResultDto {
                 DeletedIds = deletedIds,
                 DeletedCount = deletedIds.Count
             };
-
-            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, data));
-        }
-
-        private static ApiResponse<T> BuildSuccessEnvelope<T>(int statusCode, string message, T data) {
-            return ApiResponse<T>.Ok(statusCode, message, data);
+            return OkResponse(data, LocalizationKeys.RESPONSE_JOURNEYS_BULK_DELETED);
         }
 
         #endregion Methods
