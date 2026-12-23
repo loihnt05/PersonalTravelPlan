@@ -211,7 +211,7 @@ namespace Ptp.Business.Tests.Validators {
         }
 
         [Test]
-        public void ValidateUpdateAsync_WhenInvalidIdOrRowVersion_ThrowsValidationErrors() {
+        public void ValidateUpdateIdVersionAndBulkDelete_WhenInvalidIdsOrVersions_ThrowsValidationErrors() {
             UpdateJourneyRequestDto updateRequest = new UpdateJourneyRequestDto {
                 RowVersion = "invalid-token",
                 Name = "Trip",
@@ -225,6 +225,22 @@ namespace Ptp.Business.Tests.Validators {
                 async () => await m_validator.ValidateUpdateAsync(0, updateRequest, new CultureInfo("en")));
             Assert.That(updateEx!.FieldErrors.Any(error => error.Field == "id"), Is.True);
             Assert.That(updateEx.FieldErrors.Any(error => error.Field == "rowVersion"), Is.True);
+
+            BusinessValidationException? idVersionEx = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateIdAndRowVersion(0, string.Empty, new CultureInfo("en")));
+            Assert.That(idVersionEx!.FieldErrors.Count, Is.EqualTo(2));
+
+            Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateBulkDelete(new BulkDeleteJourneysRequestDto(), new CultureInfo("en")));
+
+            BulkDeleteJourneysRequestDto invalidBulk = new BulkDeleteJourneysRequestDto {
+                Items = new List<DeleteJourneyItemDto> {
+                    new DeleteJourneyItemDto { Id = -1, RowVersion = "bad" }
+                }
+            };
+            BusinessValidationException? bulkEx = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateBulkDelete(invalidBulk, new CultureInfo("fr")));
+            Assert.That(bulkEx!.FieldErrors.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -232,6 +248,57 @@ namespace Ptp.Business.Tests.Validators {
             CreateJourneyRequestDto request = CreateValidRequest();
             await m_validator.ValidateCreateAsync(request, new CultureInfo("en"));
             Assert.Pass();
+        }
+
+        [Test]
+        public void ValidateSearch_WhenRangesInvertedOrNegativeOrKeywordTooLong_ThrowsValidationErrors() {
+            JourneySearchRequestDto request = new JourneySearchRequestDto {
+                Keyword = new string('K', ValidationConstants.MAX_NAME_LENGTH + 5),
+                AmountFrom = -10,
+                AmountTo = -20,
+                StartDateFrom = new DateOnly(2026, 8, 10),
+                StartDateTo = new DateOnly(2026, 8, 1),
+                EndDateFrom = new DateOnly(2026, 9, 10),
+                EndDateTo = new DateOnly(2026, 9, 1)
+            };
+
+            BusinessValidationException? exception = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateSearch(request, new CultureInfo("en")));
+
+            Assert.That(exception, Is.Not.Null);
+            Assert.That(exception!.FieldErrors.Count, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void ValidateBulkDelete_WhenDuplicateIdsProvided_ThrowsLocalizedValidationError() {
+            string v1 = Convert.ToBase64String(new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 });
+            string v2 = Convert.ToBase64String(new byte[] { 0, 0, 0, 0, 0, 0, 0, 2 });
+            BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
+                Items = new List<DeleteJourneyItemDto> {
+                    new DeleteJourneyItemDto { Id = 10, RowVersion = v1 },
+                    new DeleteJourneyItemDto { Id = 10, RowVersion = v2 }
+                }
+            };
+
+            BusinessValidationException? enEx = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateBulkDelete(request, new CultureInfo("en")));
+
+            Assert.That(enEx, Is.Not.Null);
+            Assert.That(
+                enEx!.FieldErrors.Any(error =>
+                    error.Field == "items[1].id"
+                    && error.Message == "Duplicate journey identifier is not allowed."),
+                Is.True);
+
+            BusinessValidationException? frEx = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateBulkDelete(request, new CultureInfo("fr")));
+
+            Assert.That(frEx, Is.Not.Null);
+            Assert.That(
+                frEx!.FieldErrors.Any(error =>
+                    error.Field == "items[1].id"
+                    && error.Message == "Les identifiants de voyage en double ne sont pas autorisés."),
+                Is.True);
         }
 
         private static CreateJourneyRequestDto CreateValidRequest() {
