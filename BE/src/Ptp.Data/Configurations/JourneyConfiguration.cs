@@ -62,6 +62,10 @@ namespace Ptp.Data.Configurations {
                 .HasForeignKey(journey => journey.CurrencyId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            builder.HasIndex(journey => journey.StartDate);
+            builder.HasIndex(journey => journey.EndDate);
+            builder.HasIndex(journey => journey.Amount);
+            builder.HasIndex(journey => journey.Status);
             builder.HasIndex(journey => journey.CountryId);
             builder.HasIndex(journey => journey.CurrencyId);
         }

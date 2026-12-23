@@ -61,6 +61,10 @@ namespace Ptp.Data.Migrations
                     b.HasIndex("Code")
                         .IsUnique();
 
+                    b.HasIndex("NameEn");
+
+                    b.HasIndex("NameFr");
+
                     b.ToTable("Countries", (string)null);
                 });
 
@@ -159,9 +163,17 @@ namespace Ptp.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Amount");
+
                     b.HasIndex("CountryId");
 
                     b.HasIndex("CurrencyId");
+
+                    b.HasIndex("EndDate");
+
+                    b.HasIndex("StartDate");
+
+                    b.HasIndex("Status");
 
                     b.ToTable("Journeys", null, t =>
                         {

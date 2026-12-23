@@ -34,6 +34,9 @@ namespace Ptp.Data.Configurations {
 
             builder.HasIndex(country => country.Code)
                 .IsUnique();
+
+            builder.HasIndex(country => country.NameEn);
+            builder.HasIndex(country => country.NameFr);
         }
 
         #endregion Methods
