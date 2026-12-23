@@ -18,6 +18,12 @@ namespace Ptp.Business.Interfaces {
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 
+        void ValidateSearch(JourneySearchRequestDto request, CultureInfo culture);
+
+        void ValidateIdAndRowVersion(long journeyId, string? rowVersion, CultureInfo culture);
+
+        void ValidateBulkDelete(BulkDeleteJourneysRequestDto request, CultureInfo culture);
+
         #endregion Methods
     }
 }

@@ -64,6 +64,138 @@ namespace Ptp.Business.Validators {
             ThrowIfAnyErrors(fieldErrors, LocalizationKeys.VALIDATION_REQUIRED_TOP, culture);
         }
 
+        public void ValidateSearch(JourneySearchRequestDto request, CultureInfo culture) {
+            List<FieldError> fieldErrors = new List<FieldError>();
+
+            bool isKeywordTooLong = !string.IsNullOrEmpty(request.Keyword)
+                && request.Keyword.Trim().Length > ValidationConstants.MAX_NAME_LENGTH;
+            if (isKeywordTooLong) {
+                AddMaxLengthError(
+                    "keyword",
+                    LocalizationKeys.FIELD_NAME,
+                    ValidationConstants.MAX_NAME_LENGTH,
+                    culture,
+                    fieldErrors);
+            }
+
+            bool isAmountFromNegative = request.AmountFrom.HasValue
+                && request.AmountFrom.Value < ValidationConstants.MIN_AMOUNT_VALUE;
+            if (isAmountFromNegative) {
+                string message = m_localizer.GetText(LocalizationKeys.VALIDATION_AMOUNT_INVALID, culture);
+                fieldErrors.Add(new FieldError("amountFrom", message));
+            }
+
+            bool isAmountToNegative = request.AmountTo.HasValue
+                && request.AmountTo.Value < ValidationConstants.MIN_AMOUNT_VALUE;
+            if (isAmountToNegative) {
+                string message = m_localizer.GetText(LocalizationKeys.VALIDATION_AMOUNT_INVALID, culture);
+                fieldErrors.Add(new FieldError("amountTo", message));
+            }
+
+            bool isAmountRangeInvalid = request.AmountFrom.HasValue
+                && request.AmountTo.HasValue
+                && request.AmountFrom.Value > request.AmountTo.Value;
+            if (isAmountRangeInvalid) {
+                string amountLabel = m_localizer.GetText(LocalizationKeys.FIELD_AMOUNT, culture);
+                string message = m_localizer.GetText(LocalizationKeys.VALIDATION_RANGE_INVALID, culture, amountLabel);
+                fieldErrors.Add(new FieldError("amount", message));
+            }
+
+            bool isStartDateRangeInvalid = request.StartDateFrom.HasValue
+                && request.StartDateTo.HasValue
+                && request.StartDateFrom.Value > request.StartDateTo.Value;
+            if (isStartDateRangeInvalid) {
+                string startLabel = m_localizer.GetText(LocalizationKeys.FIELD_START_DATE, culture);
+                string message = m_localizer.GetText(LocalizationKeys.VALIDATION_RANGE_INVALID, culture, startLabel);
+                fieldErrors.Add(new FieldError("startDate", message));
+            }
+
+            bool isEndDateRangeInvalid = request.EndDateFrom.HasValue
+                && request.EndDateTo.HasValue
+                && request.EndDateFrom.Value > request.EndDateTo.Value;
+            if (isEndDateRangeInvalid) {
+                string endLabel = m_localizer.GetText(LocalizationKeys.FIELD_END_DATE, culture);
+                string message = m_localizer.GetText(LocalizationKeys.VALIDATION_RANGE_INVALID, culture, endLabel);
+                fieldErrors.Add(new FieldError("endDate", message));
+            }
+
+            bool hasErrors = fieldErrors.Count > 0;
+            if (hasErrors) {
+                throw new BusinessValidationException(
+                    LocalizationKeys.VALIDATION_RANGE_INVALID,
+                    fieldErrors[0].Message,
+                    fieldErrors);
+            }
+        }
+
+        public void ValidateIdAndRowVersion(long journeyId, string? rowVersion, CultureInfo culture) {
+            List<FieldError> fieldErrors = new List<FieldError>();
+
+            if (journeyId <= 0) {
+                string idMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_ID_INVALID, culture);
+                fieldErrors.Add(new FieldError("id", idMessage));
+            }
+
+            bool isValidRowVersion = RowVersionHelper.TryDecode(rowVersion, out byte[] _);
+            if (!isValidRowVersion) {
+                string versionMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_VERSION_INVALID, culture);
+                fieldErrors.Add(new FieldError("rowVersion", versionMessage));
+            }
+
+            bool hasErrors = fieldErrors.Count > 0;
+            if (hasErrors) {
+                throw new BusinessValidationException(
+                    LocalizationKeys.VALIDATION_VERSION_INVALID,
+                    fieldErrors[0].Message,
+                    fieldErrors);
+            }
+        }
+
+        public void ValidateBulkDelete(BulkDeleteJourneysRequestDto request, CultureInfo culture) {
+            List<DeleteJourneyItemDto> items = request.Items ?? new List<DeleteJourneyItemDto>();
+            if (items.Count == 0) {
+                string emptyMessage = m_localizer.GetText(LocalizationKeys.ERROR_BULK_DELETE_EMPTY, culture);
+                throw new BusinessValidationException(
+                    LocalizationKeys.ERROR_BULK_DELETE_EMPTY,
+                    emptyMessage,
+                    Array.Empty<FieldError>());
+            }
+
+            List<FieldError> fieldErrors = new List<FieldError>();
+            HashSet<long> seenIds = new HashSet<long>();
+            int itemIndex = 0;
+            foreach (DeleteJourneyItemDto item in items) {
+                if (item.Id <= 0) {
+                    string idMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_ID_INVALID, culture);
+                    fieldErrors.Add(new FieldError($"items[{itemIndex}].id", idMessage));
+                } else {
+                    bool isUniqueId = seenIds.Add(item.Id);
+                    if (!isUniqueId) {
+                        string duplicateMessage = m_localizer.GetText(
+                            LocalizationKeys.VALIDATION_DUPLICATE_ID,
+                            culture);
+                        fieldErrors.Add(new FieldError($"items[{itemIndex}].id", duplicateMessage));
+                    }
+                }
+
+                bool isValidRowVersion = RowVersionHelper.TryDecode(item.RowVersion, out byte[] _);
+                if (!isValidRowVersion) {
+                    string versionMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_VERSION_INVALID, culture);
+                    fieldErrors.Add(new FieldError($"items[{itemIndex}].rowVersion", versionMessage));
+                }
+
+                itemIndex++;
+            }
+
+            bool hasErrors = fieldErrors.Count > 0;
+            if (hasErrors) {
+                throw new BusinessValidationException(
+                    LocalizationKeys.VALIDATION_VERSION_INVALID,
+                    fieldErrors[0].Message,
+                    fieldErrors);
+            }
+        }
+
         private async Task ValidateUpsertFieldsAsync(
             CreateJourneyRequestDto request,
             CultureInfo culture,
