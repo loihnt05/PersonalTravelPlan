@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Ptp.Common</RootNamespace>
+    <AssemblyName>Ptp.Common</AssemblyName>
+  </PropertyGroup>
+</Project>
