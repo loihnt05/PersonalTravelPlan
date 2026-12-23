@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Field.Name" xml:space="preserve">
+    <value>Nom</value>
+  </data>
+  <data name="Field.Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="Field.Country" xml:space="preserve">
+    <value>Pays d'origine</value>
+  </data>
+  <data name="Field.Place" xml:space="preserve">
+    <value>Lieu</value>
+  </data>
+  <data name="Field.StartDate" xml:space="preserve">
+    <value>Date de debút</value>
+  </data>
+  <data name="Field.EndDate" xml:space="preserve">
+    <value>Date de fin</value>
+  </data>
+  <data name="Field.Currency" xml:space="preserve">
+    <value>Monnaie</value>
+  </data>
+  <data name="Field.Amount" xml:space="preserve">
+    <value>Montant</value>
+  </data>
+  <data name="Field.Duration" xml:space="preserve">
+    <value>Durée</value>
+  </data>
+  <data name="Field.Status" xml:space="preserve">
+    <value>Statut</value>
+  </data>
+  <data name="Status.Planning" xml:space="preserve">
+    <value>Planifier</value>
+  </data>
+  <data name="Status.InProgress" xml:space="preserve">
+    <value>En cours</value>
+  </data>
+  <data name="Status.Finished" xml:space="preserve">
+    <value>Terminé</value>
+  </data>
+  <data name="Validation.RequiredTop" xml:space="preserve">
+    <value>Veuillez remplir tous les champs obligatoires</value>
+  </data>
+  <data name="Validation.FieldRequired" xml:space="preserve">
+    <value>{0} est obligatoire</value>
+  </data>
+  <data name="Validation.MaxLength" xml:space="preserve">
+    <value>{0} ne doit pas dépasser {1} caractères.</value>
+  </data>
+  <data name="Validation.EndDateGreaterThanStartDate" xml:space="preserve">
+    <value>Date de debút doit être supérieur à Date de fin</value>
+  </data>
+  <data name="Validation.DurationPositive" xml:space="preserve">
+    <value>La valeur doit être supérieure à 0</value>
+  </data>
+  <data name="Validation.DurationInvalid" xml:space="preserve">
+    <value>La valeur n'est pas valide</value>
+  </data>
+  <data name="Validation.DurationDayMismatch" xml:space="preserve">
+    <value>Jour n'est pas compatible avec Date de debút et Date de fin.</value>
+  </data>
+  <data name="Validation.DurationNightMismatch" xml:space="preserve">
+    <value>Nuit n'est pas compatible avec Date de debút et Date de fin.</value>
+  </data>
+  <data name="Validation.CountryInvalid" xml:space="preserve">
+    <value>Le pays sélectionné n'existe pas.</value>
+  </data>
+  <data name="Validation.CurrencyInvalid" xml:space="preserve">
+    <value>La monnaie sélectionnée n'existe pas.</value>
+  </data>
+  <data name="Validation.PlaceInvalid" xml:space="preserve">
+    <value>Un ou plusieurs lieux sélectionnés n'appartiennent pas au pays sélectionné.</value>
+  </data>
+  <data name="Validation.AmountInvalid" xml:space="preserve">
+    <value>Montant doit être un nombre positif valide.</value>
+  </data>
+  <data name="Validation.RangeInvalid" xml:space="preserve">
+    <value>La valeur "De" de {0} ne doit pas être supérieure à la valeur "À".</value>
+  </data>
+  <data name="Validation.VersionInvalid" xml:space="preserve">
+    <value>RowVersion est obligatoire et doit être un jeton d'accès concurrentiel valide.</value>
+  </data>
+  <data name="Validation.IdInvalid" xml:space="preserve">
+    <value>L'identifiant doit être supérieur à 0.</value>
+  </data>
+  <data name="Validation.DuplicateId" xml:space="preserve">
+    <value>Les identifiants de voyage en double ne sont pas autorisés.</value>
+  </data>
+  <data name="Validation.InvalidCharacters" xml:space="preserve">
+    <value>{0} contient des caractères de contrôle non valides.</value>
+  </data>
+  <data name="Error.JourneyNotFound" xml:space="preserve">
+    <value>Le voyage demandé n'existe plus.</value>
+  </data>
+  <data name="Error.ConcurrentUpdate" xml:space="preserve">
+    <value>Ce voyage a été modifié par un autre utilisateur. Veuillez actualiser et réessayer.</value>
+  </data>
+  <data name="Error.DeletionNotAllowed" xml:space="preserve">
+    <value>Seuls les voyages avec le statut "Planifier" peuvent être supprimés.</value>
+  </data>
+  <data name="Error.BulkDeleteEmpty" xml:space="preserve">
+    <value>Veuillez sélectionner au moins un voyage à supprimer.</value>
+  </data>
+  <data name="Error.Unexpected" xml:space="preserve">
+    <value>Désolé. Un problème est survenu. Veuillez contacter l'administrateur ou revenir à la page d'accueil.</value>
+  </data>
+  <data name="Response.ReferenceDataRetrieved" xml:space="preserve">
+    <value>Données de référence récupérées avec succès.</value>
+  </data>
+  <data name="Response.PlacesRetrieved" xml:space="preserve">
+    <value>Lieux récupérés avec succès.</value>
+  </data>
+  <data name="Response.PlacesEmpty" xml:space="preserve">
+    <value>Aucun lieu trouvé pour le pays sélectionné.</value>
+  </data>
+  <data name="Response.JourneysRetrieved" xml:space="preserve">
+    <value>Voyages récupérés avec succès.</value>
+  </data>
+  <data name="Response.JourneysEmpty" xml:space="preserve">
+    <value>Aucun voyage trouvé.</value>
+  </data>
+  <data name="Response.JourneyRetrieved" xml:space="preserve">
+    <value>Voyage récupéré avec succès.</value>
+  </data>
+  <data name="Response.JourneyCreated" xml:space="preserve">
+    <value>Voyage créé avec succès.</value>
+  </data>
+  <data name="Response.JourneyUpdated" xml:space="preserve">
+    <value>Voyage mis à jour avec succès.</value>
+  </data>
+  <data name="Response.JourneyDeleted" xml:space="preserve">
+    <value>Voyage supprimé avec succès.</value>
+  </data>
+  <data name="Response.JourneysBulkDeleted" xml:space="preserve">
+    <value>Les voyages sélectionnés ont été supprimés avec succès.</value>
+  </data>
+</root>

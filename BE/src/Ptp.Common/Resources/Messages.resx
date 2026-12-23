@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Field.Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Field.Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="Field.Country" xml:space="preserve">
+    <value>Country</value>
+  </data>
+  <data name="Field.Place" xml:space="preserve">
+    <value>Place</value>
+  </data>
+  <data name="Field.StartDate" xml:space="preserve">
+    <value>Start date</value>
+  </data>
+  <data name="Field.EndDate" xml:space="preserve">
+    <value>End date</value>
+  </data>
+  <data name="Field.Currency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Field.Amount" xml:space="preserve">
+    <value>Amount</value>
+  </data>
+  <data name="Field.Duration" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+  <data name="Field.Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Status.Planning" xml:space="preserve">
+    <value>Planning</value>
+  </data>
+  <data name="Status.InProgress" xml:space="preserve">
+    <value>In progress</value>
+  </data>
+  <data name="Status.Finished" xml:space="preserve">
+    <value>Finished</value>
+  </data>
+  <data name="Validation.RequiredTop" xml:space="preserve">
+    <value>Please fill all required fields.</value>
+  </data>
+  <data name="Validation.FieldRequired" xml:space="preserve">
+    <value>{0} is required.</value>
+  </data>
+  <data name="Validation.MaxLength" xml:space="preserve">
+    <value>{0} must not exceed {1} characters.</value>
+  </data>
+  <data name="Validation.EndDateGreaterThanStartDate" xml:space="preserve">
+    <value>End date must be greater than Start date.</value>
+  </data>
+  <data name="Validation.DurationPositive" xml:space="preserve">
+    <value>Value must be greater than 0.</value>
+  </data>
+  <data name="Validation.DurationInvalid" xml:space="preserve">
+    <value>Value is invalid.</value>
+  </data>
+  <data name="Validation.DurationDayMismatch" xml:space="preserve">
+    <value>Day does not match with Start date and End date.</value>
+  </data>
+  <data name="Validation.DurationNightMismatch" xml:space="preserve">
+    <value>Night does not match with Start date and End date.</value>
+  </data>
+  <data name="Validation.CountryInvalid" xml:space="preserve">
+    <value>Selected country does not exist.</value>
+  </data>
+  <data name="Validation.CurrencyInvalid" xml:space="preserve">
+    <value>Selected currency does not exist.</value>
+  </data>
+  <data name="Validation.PlaceInvalid" xml:space="preserve">
+    <value>One or more selected places do not belong to the selected country.</value>
+  </data>
+  <data name="Validation.AmountInvalid" xml:space="preserve">
+    <value>Amount must be a non-negative number within valid limits.</value>
+  </data>
+  <data name="Validation.RangeInvalid" xml:space="preserve">
+    <value>{0} "From" value must not be greater than "To" value.</value>
+  </data>
+  <data name="Validation.VersionInvalid" xml:space="preserve">
+    <value>RowVersion is required and must be a valid concurrency token.</value>
+  </data>
+  <data name="Validation.IdInvalid" xml:space="preserve">
+    <value>Identifier must be greater than 0.</value>
+  </data>
+  <data name="Validation.DuplicateId" xml:space="preserve">
+    <value>Duplicate journey identifier is not allowed.</value>
+  </data>
+  <data name="Validation.InvalidCharacters" xml:space="preserve">
+    <value>{0} contains invalid control characters.</value>
+  </data>
+  <data name="Error.JourneyNotFound" xml:space="preserve">
+    <value>The requested journey no longer exists.</value>
+  </data>
+  <data name="Error.ConcurrentUpdate" xml:space="preserve">
+    <value>This journey was modified by another user. Please refresh and try again.</value>
+  </data>
+  <data name="Error.DeletionNotAllowed" xml:space="preserve">
+    <value>Only journeys with status "Planning" can be deleted.</value>
+  </data>
+  <data name="Error.BulkDeleteEmpty" xml:space="preserve">
+    <value>Please select at least one journey to delete.</value>
+  </data>
+  <data name="Error.Unexpected" xml:space="preserve">
+    <value>Sorry, a problem has occurred. Please contact to administrator or back to Home page.</value>
+  </data>
+  <data name="Response.ReferenceDataRetrieved" xml:space="preserve">
+    <value>Reference data retrieved successfully.</value>
+  </data>
+  <data name="Response.PlacesRetrieved" xml:space="preserve">
+    <value>Places retrieved successfully.</value>
+  </data>
+  <data name="Response.PlacesEmpty" xml:space="preserve">
+    <value>No places found for the selected country.</value>
+  </data>
+  <data name="Response.JourneysRetrieved" xml:space="preserve">
+    <value>Journeys retrieved successfully.</value>
+  </data>
+  <data name="Response.JourneysEmpty" xml:space="preserve">
+    <value>No journeys found.</value>
+  </data>
+  <data name="Response.JourneyRetrieved" xml:space="preserve">
+    <value>Journey retrieved successfully.</value>
+  </data>
+  <data name="Response.JourneyCreated" xml:space="preserve">
+    <value>Journey created successfully.</value>
+  </data>
+  <data name="Response.JourneyUpdated" xml:space="preserve">
+    <value>Journey updated successfully.</value>
+  </data>
+  <data name="Response.JourneyDeleted" xml:space="preserve">
+    <value>Journey deleted successfully.</value>
+  </data>
+  <data name="Response.JourneysBulkDeleted" xml:space="preserve">
+    <value>Selected journeys deleted successfully.</value>
+  </data>
+</root>
