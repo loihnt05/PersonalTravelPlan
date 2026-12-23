@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Ptp.Api.Models;
+using Ptp.Business.Dtos.Common;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
 using Ptp.Common.Constants;
@@ -30,6 +33,25 @@ namespace Ptp.Api.Controllers {
         #endregion Constructors
 
         #region Methods
+
+        [HttpGet]
+        [ProducesResponseType(typeof(ApiResponse<PagedResultDto<JourneyListItemDto>>), StatusCodes.Status200OK)]
+        public async Task<ActionResult<ApiResponse<PagedResultDto<JourneyListItemDto>>>> SearchAsync(
+            [FromQuery] JourneySearchRequestDto request,
+            CancellationToken cancellationToken) {
+            CultureInfo culture = CultureInfo.CurrentUICulture;
+            PagedResultDto<JourneyListItemDto> result = await m_journeyService.SearchAsync(
+                request,
+                culture,
+                cancellationToken);
+
+            string messageKey = result.Items.Count == 0
+                ? LocalizationKeys.RESPONSE_JOURNEYS_EMPTY
+                : LocalizationKeys.RESPONSE_JOURNEYS_RETRIEVED;
+            string message = m_localizer.GetText(messageKey, culture);
+
+            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, result));
+        }
 
         [HttpGet("{id:long}", Name = "GetJourneyById")]
         [ProducesResponseType(typeof(ApiResponse<JourneyDetailDto>), StatusCodes.Status200OK)]
@@ -84,6 +106,51 @@ namespace Ptp.Api.Controllers {
 
             string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_UPDATED, culture);
             return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, updated));
+        }
+
+        [HttpDelete("{id:long}")]
+        [ProducesResponseType(typeof(ApiResponse<DeleteResultDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<ApiResponse<DeleteResultDto>>> DeleteAsync(
+            long id,
+            [FromQuery] string? rowVersion,
+            CancellationToken cancellationToken) {
+            CultureInfo culture = CultureInfo.CurrentUICulture;
+            await m_journeyService.DeleteAsync(id, rowVersion ?? string.Empty, culture, cancellationToken);
+
+            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEY_DELETED, culture);
+            DeleteResultDto data = new DeleteResultDto {
+                DeletedIds = new long[] { id },
+                DeletedCount = 1
+            };
+
+            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, data));
+        }
+
+        [HttpPost("bulk-delete")]
+        [ProducesResponseType(typeof(ApiResponse<DeleteResultDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<ApiResponse<DeleteResultDto>>> BulkDeleteAsync(
+            [FromBody] BulkDeleteJourneysRequestDto request,
+            CancellationToken cancellationToken) {
+            CultureInfo culture = CultureInfo.CurrentUICulture;
+            await m_journeyService.BulkDeleteAsync(request, culture, cancellationToken);
+
+            List<long> deletedIds = (request.Items ?? new List<DeleteJourneyItemDto>())
+                .Select(item => item.Id)
+                .Distinct()
+                .ToList();
+            string message = m_localizer.GetText(LocalizationKeys.RESPONSE_JOURNEYS_BULK_DELETED, culture);
+            DeleteResultDto data = new DeleteResultDto {
+                DeletedIds = deletedIds,
+                DeletedCount = deletedIds.Count
+            };
+
+            return Ok(BuildSuccessEnvelope(StatusCodes.Status200OK, message, data));
         }
 
         private static ApiResponse<T> BuildSuccessEnvelope<T>(int statusCode, string message, T data) {
