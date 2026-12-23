@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ptp.Api.Models;
 using Ptp.Business.Interfaces;
+using Ptp.Business.Options;
 using Ptp.Business.Services;
 using Ptp.Business.Validators;
 using Ptp.Common.Constants;
@@ -40,6 +41,8 @@ namespace Ptp.Api.Extensions {
             services.AddDbContext<PtpDbContext>(options => {
                 options.UseSqlServer(connectionString);
             });
+
+            services.Configure<SearchOptions>(configuration.GetSection(SearchOptions.SECTION_NAME));
 
             services.AddSingleton<IMessageLocalizer, ResourceMessageLocalizer>();
 
