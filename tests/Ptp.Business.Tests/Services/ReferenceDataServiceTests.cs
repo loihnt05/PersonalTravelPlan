@@ -40,16 +40,16 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public async Task GetReferenceDataAsync_BR001_InEnglish_MapsCountriesCurrenciesAndStatusLabels() {
             m_repositoryMock
-                .Setup(repository => repository.GetAllCountriesAsync(false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetAllCountriesAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Country> {
-                    new Country { Id = 1, Code = "CH", NameEn = "Switzerland", NameFr = "Suisse", FlagCode = "ch" },
-                    new Country { Id = 2, Code = "US", NameEn = "United States", NameFr = "États-Unis", FlagCode = "us" }
+                    new Country { Id = 2, Code = "US", NameEn = "United States", NameFr = "États-Unis", FlagCode = "us" },
+                    new Country { Id = 1, Code = "CH", NameEn = "Switzerland", NameFr = "Suisse", FlagCode = "ch" }
                 });
             m_repositoryMock
                 .Setup(repository => repository.GetAllCurrenciesAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Currency> {
-                    new Currency { Id = 1, Code = "CHF", NameEn = "Swiss Franc", NameFr = "Franc suisse", Symbol = "CHF" },
-                    new Currency { Id = 2, Code = "USD", NameEn = "US Dollar", NameFr = "Dollar américain", Symbol = "$" }
+                    new Currency { Id = 2, Code = "USD", NameEn = "US Dollar", NameFr = "Dollar américain", Symbol = "$" },
+                    new Currency { Id = 1, Code = "CHF", NameEn = "Swiss Franc", NameFr = "Franc suisse", Symbol = "CHF" }
                 });
 
             ReferenceDataDto result = await m_service.GetReferenceDataAsync(new CultureInfo("en"));
@@ -78,7 +78,7 @@ namespace Ptp.Business.Tests.Services {
         public async Task GetReferenceDataAsync_InFrench_MapsLocalizedCountriesCurrenciesAndStatuses(
             string cultureName) {
             m_repositoryMock
-                .Setup(repository => repository.GetAllCountriesAsync(true, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetAllCountriesAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Country> {
                     new Country { Id = 1, Code = "CH", NameEn = "Switzerland", NameFr = "Suisse", FlagCode = "ch" }
                 });
@@ -102,7 +102,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public async Task GetReferenceDataAsync_WhenRepositoryReturnsEmpty_ReturnsNonNullEmptyLists() {
             m_repositoryMock
-                .Setup(repository => repository.GetAllCountriesAsync(false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetAllCountriesAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Country>());
             m_repositoryMock
                 .Setup(repository => repository.GetAllCurrenciesAsync(It.IsAny<CancellationToken>()))
@@ -125,10 +125,7 @@ namespace Ptp.Business.Tests.Services {
             };
 
             m_repositoryMock
-                .Setup(repository => repository.GetPlacesByCountryIdAsync(1, false, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(places);
-            m_repositoryMock
-                .Setup(repository => repository.GetPlacesByCountryIdAsync(1, true, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetPlacesByCountryIdAsync(1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(places);
 
             IReadOnlyList<PlaceDto> enPlaces = await m_service.GetPlacesByCountryIdAsync(1, new CultureInfo("en"));
@@ -146,7 +143,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public async Task GetPlacesByCountryIdAsync_BR007_ReturnsEmptyCollectionWhenNoneFound() {
             m_repositoryMock
-                .Setup(repository => repository.GetPlacesByCountryIdAsync(99, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetPlacesByCountryIdAsync(99, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Place>());
 
             IReadOnlyList<PlaceDto> result = await m_service.GetPlacesByCountryIdAsync(99, new CultureInfo("en"));

@@ -1,16 +1,18 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Ptp.Data.Entities;
-using Ptp.Data.Models;
 
 namespace Ptp.Data.Interfaces {
     public interface IJourneyRepository {
         #region Methods
 
-        Task<PagedQueryResult<JourneyListProjection>> SearchAsync(
-            JourneySearchFilter filter,
-            CancellationToken cancellationToken = default);
+        IQueryable<Journey> GetQueryable();
+
+        Task<int> CountAsync(IQueryable<Journey> query, CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<Journey>> ToListAsync(IQueryable<Journey> query, CancellationToken cancellationToken = default);
 
         Task<Journey?> GetByIdWithDetailsAsync(
             long journeyId,

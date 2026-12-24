@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -26,45 +25,27 @@ namespace Ptp.Data.Repositories {
 
         #region Methods
 
-        public async Task<IReadOnlyList<Country>> GetAllCountriesAsync(
-            bool useFrenchOrder,
-            CancellationToken cancellationToken = default) {
-            IQueryable<Country> query = m_dbContext.Countries.AsNoTracking();
-            if (useFrenchOrder) {
-                query = query.OrderBy(country => country.NameFr);
-            } else {
-                query = query.OrderBy(country => country.NameEn);
-            }
-
-            List<Country> countries = await query.ToListAsync(cancellationToken);
+        public async Task<IReadOnlyList<Country>> GetAllCountriesAsync(CancellationToken cancellationToken = default) {
+            List<Country> countries = await m_dbContext.Countries
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
             return countries;
         }
 
-        public async Task<IReadOnlyList<Currency>> GetAllCurrenciesAsync(
-            CancellationToken cancellationToken = default) {
+        public async Task<IReadOnlyList<Currency>> GetAllCurrenciesAsync(CancellationToken cancellationToken = default) {
             List<Currency> currencies = await m_dbContext.Currencies
                 .AsNoTracking()
-                .OrderBy(currency => currency.Code)
                 .ToListAsync(cancellationToken);
-
             return currencies;
         }
 
         public async Task<IReadOnlyList<Place>> GetPlacesByCountryIdAsync(
             long countryId,
-            bool useFrenchOrder,
             CancellationToken cancellationToken = default) {
-            IQueryable<Place> query = m_dbContext.Places
+            List<Place> places = await m_dbContext.Places
                 .AsNoTracking()
-                .Where(place => place.CountryId == countryId);
-
-            if (useFrenchOrder) {
-                query = query.OrderBy(place => place.NameFr);
-            } else {
-                query = query.OrderBy(place => place.NameEn);
-            }
-
-            List<Place> places = await query.ToListAsync(cancellationToken);
+                .Where(place => place.CountryId == countryId)
+                .ToListAsync(cancellationToken);
             return places;
         }
 
