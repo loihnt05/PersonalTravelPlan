@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using Ptp.Common.Exceptions;
 
 namespace Ptp.Api.Models {
-    public sealed class ApiResponse<T> {
+    public class ApiResponse<T> {
         #region Properties
 
         public int Status {

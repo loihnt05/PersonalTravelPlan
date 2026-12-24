@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -12,6 +13,7 @@ using NUnit.Framework;
 using Ptp.Business.Dtos.Common;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
+using Ptp.Business.Mapping;
 using Ptp.Business.Options;
 using Ptp.Business.Services;
 using Ptp.Business.Validators;
@@ -38,6 +40,7 @@ namespace Ptp.Business.Tests.Services {
         private Mock<IReferenceDataRepository> m_referenceDataRepositoryMock = null!;
         private Mock<IUnitOfWork> m_unitOfWorkMock = null!;
         private IMessageLocalizer m_localizer = null!;
+        private IMapper m_mapper = null!;
         private IJourneyValidator m_validator = null!;
         private JourneyService m_service = null!;
 
@@ -67,6 +70,12 @@ namespace Ptp.Business.Tests.Services {
 
             m_validator = new JourneyValidator(m_referenceDataRepositoryMock.Object, m_localizer);
 
+            MapperConfiguration mapperConfig = new MapperConfiguration(cfg => {
+                cfg.AddProfile<ReferenceDataMappingProfile>();
+                cfg.AddProfile<JourneyMappingProfile>();
+            });
+            m_mapper = mapperConfig.CreateMapper();
+
             IOptions<SearchOptions> searchOptions = Microsoft.Extensions.Options.Options.Create(new SearchOptions {
                 DefaultPageSize = 5,
                 MaxPageSize = 50,
@@ -78,6 +87,7 @@ namespace Ptp.Business.Tests.Services {
                 m_unitOfWorkMock.Object,
                 m_validator,
                 m_localizer,
+                m_mapper,
                 searchOptions,
                 NullLogger<JourneyService>.Instance);
         }
@@ -1076,6 +1086,7 @@ namespace Ptp.Business.Tests.Services {
                 m_unitOfWorkMock.Object,
                 passthroughValidator.Object,
                 m_localizer,
+                m_mapper,
                 searchOptions,
                 NullLogger<JourneyService>.Instance);
 

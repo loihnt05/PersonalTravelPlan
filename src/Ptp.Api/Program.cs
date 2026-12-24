@@ -23,7 +23,7 @@ namespace Ptp.Api {
             app.UseMiddleware<GlobalExceptionMiddleware>();
             app.UseMiddleware<SecurityHeadersMiddleware>();
             app.UseRequestLocalization();
-            app.UseCors(ServiceCollectionExtensions.CORS_POLICY_NAME);
+            app.UseCors(Ptp.Api.Extensions.ServiceCollectionExtensions.CORS_POLICY_NAME);
 
             bool isDevelopment = app.Environment.IsDevelopment();
             if (isDevelopment) {
