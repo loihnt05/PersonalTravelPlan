@@ -1,0 +1,319 @@
+### =============================================================================
+### 04 - Validation & Error Handling Test Cases (Negative / Edge Cases)
+### =============================================================================
+
+@baseUrl = http://localhost:5000
+@validBase64RowVersion = AAAAAAAAAAA=
+
+### -----------------------------------------------------------------------------
+### CREATE VALIDATION ERRORS (Expected: 400 Bad Request, VALIDATION_FAILED)
+### -----------------------------------------------------------------------------
+
+### [TC-VAL-01] Create - Thieu toan bo required fields (EN)
+# Expected: 400 Bad Request, fieldErrors: name, description, countryId, startDate, status
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+Accept-Language: en
+
+{}
+
+### [TC-VAL-02] Create - Thieu toan bo required fields (FR localization)
+# Expected: 400 Bad Request, error messages in French
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+Accept-Language: fr
+
+{}
+
+### [TC-VAL-03] Create - Name & Description chi co khoang trang
+# Expected: 400 Bad Request, fieldErrors: name, description
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "     ",
+  "description": "   ",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-04] Create - Name vuot qua 200 ky tu
+# Expected: 400 Bad Request, fieldErrors: name
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901",
+  "description": "Valid description",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-05] Create - Chua ky tu Null (\u0000) trong Name / Description
+# Expected: 400 Bad Request, fieldErrors: name, description
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Bad\u0000Name",
+  "description": "Bad\u0000Desc",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-06] Create - EndDate <= StartDate (bang nhau)
+# Expected: 400 Bad Request, fieldErrors: endDate
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Same Day Trip",
+  "description": "End date equals start date should fail.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "endDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-07] Create - EndDate < StartDate
+# Expected: 400 Bad Request, fieldErrors: endDate
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Reverse Date Trip",
+  "description": "End date before start date.",
+  "countryId": 1,
+  "startDate": "2026-10-10",
+  "endDate": "2026-10-05",
+  "status": "Planning"
+}
+
+### [TC-VAL-08] Create - DurationDay <= 0 va DurationNight <= 0
+# Expected: 400 Bad Request, fieldErrors: durationDay, durationNight
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Zero Duration Trip",
+  "description": "Duration must be >= 1.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "durationDay": 0,
+  "durationNight": -1,
+  "status": "Planning"
+}
+
+### [TC-VAL-09] Create - |DurationDay - DurationNight| > 1
+# Expected: 400 Bad Request, fieldErrors: duration
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Invalid Duration Diff",
+  "description": "5 days and 2 nights differs by 3 (> 1).",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "endDate": "2026-10-10",
+  "durationDay": 5,
+  "durationNight": 2,
+  "status": "Planning"
+}
+
+### [TC-VAL-10] Create - Duration vuot qua khoang StartDate..EndDate
+# Start=10-01, End=10-03 => maxDuration = 3. Truyen 4 days / 4 nights -> loi
+# Expected: 400 Bad Request, fieldErrors: durationDay, durationNight
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Duration Exceeds Date Range",
+  "description": "Duration exceeds endDate - startDate + 1.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "endDate": "2026-10-03",
+  "durationDay": 4,
+  "durationNight": 4,
+  "status": "Planning"
+}
+
+### [TC-VAL-11] Create - Amount am (< 0)
+# Expected: 400 Bad Request, fieldErrors: amount
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Negative Amount",
+  "description": "Amount cannot be negative.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "amount": -50,
+  "status": "Planning"
+}
+
+### [TC-VAL-12] Create - Amount co nhieu hon 2 chu so thap phan (123.456)
+# Expected: 400 Bad Request, fieldErrors: amount
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Excessive Decimal Amount",
+  "description": "Amount scale max is 2.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "amount": 123.456,
+  "status": "Planning"
+}
+
+### [TC-VAL-13] Create - CountryId & CurrencyId khong ton tai
+# Expected: 400 Bad Request, fieldErrors: countryId, currencyId
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Invalid References",
+  "description": "Non-existent country and currency.",
+  "countryId": 99999,
+  "currencyId": 99999,
+  "startDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-14] Create - PlaceIds khong thuoc CountryId da chon
+# Seeded: Country 1 (VN) co places 1..5, place 6 thuoc US (Country 2)
+# Expected: 400 Bad Request, fieldErrors: placeIds
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Mismatched Place and Country",
+  "description": "Place 6 belongs to US, not VN.",
+  "countryId": 1,
+  "placeIds": [1, 6],
+  "startDate": "2026-10-01",
+  "status": "Planning"
+}
+
+### [TC-VAL-15] Create - Invalid Status enum
+# Expected: 400 Bad Request (ModelState error)
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Bad Status",
+  "description": "Status value not in enum.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Cancelled"
+}
+
+### -----------------------------------------------------------------------------
+### GET / UPDATE / DELETE ERROR CASES
+### -----------------------------------------------------------------------------
+
+### [TC-ERR-01] GetById - Khong ton tai
+# Expected: 404 Not Found, errorCode = "JOURNEY_NOT_FOUND"
+GET {{baseUrl}}/api/journeys/999999
+Accept: application/json
+
+### [TC-ERR-02] Update - ID <= 0 va RowVersion khong hop le
+# Expected: 400 Bad Request, fieldErrors: id, rowVersion
+PUT {{baseUrl}}/api/journeys/0
+Content-Type: application/json
+
+{
+  "name": "Invalid Id Update",
+  "description": "Invalid ID and rowVersion.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning",
+  "rowVersion": "invalid-base64!"
+}
+
+### [TC-ERR-03] Update - RowVersion Base64 sai do dai (khong phai 8 bytes)
+# Expected: 400 Bad Request, fieldErrors: rowVersion
+PUT {{baseUrl}}/api/journeys/1
+Content-Type: application/json
+
+{
+  "name": "Short RowVersion",
+  "description": "AQID is only 3 bytes, expected 8 bytes.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning",
+  "rowVersion": "AQID"
+}
+
+### [TC-ERR-04] Update - Journey khong ton tai (RowVersion hop le 8 bytes)
+# Expected: 404 Not Found, errorCode = "JOURNEY_NOT_FOUND"
+PUT {{baseUrl}}/api/journeys/999999
+Content-Type: application/json
+
+{
+  "name": "Not Found Update",
+  "description": "Journey ID does not exist.",
+  "countryId": 1,
+  "startDate": "2026-10-01",
+  "status": "Planning",
+  "rowVersion": "{{validBase64RowVersion}}"
+}
+
+### [TC-ERR-05] Delete - Thieu query param rowVersion
+# Expected: 400 Bad Request, fieldErrors: rowVersion
+DELETE {{baseUrl}}/api/journeys/1
+Accept: application/json
+
+### [TC-ERR-06] Delete - Journey khong ton tai
+# Expected: 404 Not Found, errorCode = "JOURNEY_NOT_FOUND"
+DELETE {{baseUrl}}/api/journeys/999999?rowVersion={{validBase64RowVersion}}
+Accept: application/json
+
+### -----------------------------------------------------------------------------
+### BULK DELETE ERROR CASES
+### -----------------------------------------------------------------------------
+
+### [TC-BULK-ERR-01] Bulk Delete - Danh sach rong
+# Expected: 400 Bad Request
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+
+{
+  "items": []
+}
+
+### [TC-BULK-ERR-02] Bulk Delete - Trung lap ID trong items
+# Expected: 400 Bad Request, fieldErrors: items[1].id
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+
+{
+  "items": [
+    { "id": 1, "rowVersion": "{{validBase64RowVersion}}" },
+    { "id": 1, "rowVersion": "{{validBase64RowVersion}}" }
+  ]
+}
+
+### [TC-BULK-ERR-03] Bulk Delete - ID <= 0 va RowVersion khong hop le
+# Expected: 400 Bad Request, fieldErrors: items[0].id, items[0].rowVersion
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+
+{
+  "items": [
+    { "id": 0, "rowVersion": "bad-version" }
+  ]
+}
+
+### [TC-BULK-ERR-04] Bulk Delete - ID khong ton tai
+# Expected: 404 Not Found, errorCode = "JOURNEY_NOT_FOUND"
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+
+{
+  "items": [
+    { "id": 999999, "rowVersion": "{{validBase64RowVersion}}" }
+  ]
+}

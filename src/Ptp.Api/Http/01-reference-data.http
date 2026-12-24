@@ -1,0 +1,54 @@
+### =============================================================================
+### 01 - Reference Data & Places API Test Cases
+### Base URL: http://localhost:5000 (hoac https://localhost:5001)
+### =============================================================================
+
+@baseUrl = http://localhost:5000
+@countryIdVn = 1
+@countryIdUs = 2
+@countryIdFr = 3
+
+### [TC-REF-01] Get reference data (Default - English)
+# Expected: 200 OK, countries (8), currencies (7), statuses (Planning, InProgress, Finished) in EN
+GET {{baseUrl}}/api/reference-data
+Accept: application/json
+
+### [TC-REF-02] Get reference data (French localization)
+# Expected: 200 OK, country/currency/status names localized in FR (e.g. "États-Unis", "En cours")
+GET {{baseUrl}}/api/reference-data
+Accept: application/json
+Accept-Language: fr
+
+### [TC-REF-03] Get reference data (Unsupported language -> fallback to EN)
+# Expected: 200 OK, falls back to English
+GET {{baseUrl}}/api/reference-data
+Accept: application/json
+Accept-Language: vi
+
+### [TC-REF-04] Get places by Country ID - Vietnam (EN)
+# Expected: 200 OK, 5 places (Da Nang, Hanoi, Ho Chi Minh City, Hoi An, Phu Quoc)
+GET {{baseUrl}}/api/countries/{{countryIdVn}}/places
+Accept: application/json
+Accept-Language: en
+
+### [TC-REF-05] Get places by Country ID - Vietnam (FR)
+# Expected: 200 OK, localized names (e.g. "Hanoï", "Hô-Chi-Minh-Ville")
+GET {{baseUrl}}/api/countries/{{countryIdVn}}/places
+Accept: application/json
+Accept-Language: fr
+
+### [TC-REF-06] Get places by Country ID - United States (FR)
+# Expected: 200 OK, 5 places (e.g. "Californie")
+GET {{baseUrl}}/api/countries/{{countryIdUs}}/places
+Accept: application/json
+Accept-Language: fr
+
+### [TC-REF-07] Get places by Country ID - France (EN)
+# Expected: 200 OK, 5 places (Bordeaux, Lyon, Marseille, Nice, Paris)
+GET {{baseUrl}}/api/countries/{{countryIdFr}}/places
+Accept: application/json
+
+### [TC-REF-08] Get places for non-existent Country ID
+# Expected: 200 OK, data: [], empty message
+GET {{baseUrl}}/api/countries/99999/places
+Accept: application/json

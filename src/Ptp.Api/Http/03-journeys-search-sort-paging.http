@@ -1,0 +1,168 @@
+### =============================================================================
+### 03 - Journeys Search, Filter, Sort & Pagination Test Cases
+### Seeded Countries: 1=VN, 2=US, 3=FR, 4=CH, 5=JP, 6=DE, 7=GB, 8=AU
+### Seeded Currencies: 1=AUD, 2=CHF, 3=EUR, 4=GBP, 5=JPY, 6=USD, 7=VND
+### =============================================================================
+
+@baseUrl = http://localhost:5000
+
+### [TC-SEARCH-01] Default search (Page=1, PageSize=5, SortBy=startDate asc)
+# Expected: 200 OK, pagination.page = 1, pagination.pageSize = 5
+GET {{baseUrl}}/api/journeys
+Accept: application/json
+
+### [TC-SEARCH-02] Search voi ngon ngu tieng Phap (FR)
+# Expected: 200 OK, countryName & statusLabel theo FR
+GET {{baseUrl}}/api/journeys
+Accept: application/json
+Accept-Language: fr
+
+### [TC-SEARCH-03] Filter by Keyword (tim trong name hoac description, case-insensitive)
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?keyword=trip
+Accept: application/json
+
+### [TC-SEARCH-04] Filter by Status = Planning
+# Expected: 200 OK, chi tra ve status = Planning
+GET {{baseUrl}}/api/journeys?status=Planning
+Accept: application/json
+
+### [TC-SEARCH-05] Filter by Status = InProgress
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?status=InProgress
+Accept: application/json
+
+### [TC-SEARCH-06] Filter by Status = Finished
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?status=Finished
+Accept: application/json
+
+### [TC-SEARCH-07] Filter by CountryId & CurrencyId
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?countryId=1&currencyId=6
+Accept: application/json
+
+### [TC-SEARCH-08] Filter by Amount range (amountFrom & amountTo)
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?amountFrom=500&amountTo=3000
+Accept: application/json
+
+### [TC-SEARCH-09] Filter by StartDate range
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?startDateFrom=2026-01-01&startDateTo=2026-12-31
+Accept: application/json
+
+### [TC-SEARCH-10] Filter by EndDate range
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?endDateFrom=2026-01-01&endDateTo=2026-12-31
+Accept: application/json
+
+### [TC-SEARCH-11] Combined multi-filter search
+# Expected: 200 OK
+GET {{baseUrl}}/api/journeys?keyword=a&status=Planning&countryId=1&amountFrom=0&amountTo=10000&startDateFrom=2026-01-01&page=1&pageSize=10
+Accept: application/json
+
+### -----------------------------------------------------------------------------
+### SORTING
+### Valid sortBy: name, description, country, startDate, endDate, currency, amount, status
+### Valid sortDirection: asc, desc
+### -----------------------------------------------------------------------------
+
+### [TC-SORT-01] Sort by Name DESC
+GET {{baseUrl}}/api/journeys?sortBy=name&sortDirection=desc
+Accept: application/json
+
+### [TC-SORT-02] Sort by Description ASC
+GET {{baseUrl}}/api/journeys?sortBy=description&sortDirection=asc
+Accept: application/json
+
+### [TC-SORT-03] Sort by Country ASC (EN vs FR se sort theo NameEn / NameFr)
+GET {{baseUrl}}/api/journeys?sortBy=country&sortDirection=asc
+Accept: application/json
+Accept-Language: fr
+
+### [TC-SORT-04] Sort by StartDate DESC
+GET {{baseUrl}}/api/journeys?sortBy=startDate&sortDirection=desc
+Accept: application/json
+
+### [TC-SORT-05] Sort by EndDate DESC
+GET {{baseUrl}}/api/journeys?sortBy=endDate&sortDirection=desc
+Accept: application/json
+
+### [TC-SORT-06] Sort by Currency ASC
+GET {{baseUrl}}/api/journeys?sortBy=currency&sortDirection=asc
+Accept: application/json
+
+### [TC-SORT-07] Sort by Amount DESC
+GET {{baseUrl}}/api/journeys?sortBy=amount&sortDirection=desc
+Accept: application/json
+
+### [TC-SORT-08] Sort by Status ASC
+GET {{baseUrl}}/api/journeys?sortBy=status&sortDirection=asc
+Accept: application/json
+
+### -----------------------------------------------------------------------------
+### PAGINATION
+### -----------------------------------------------------------------------------
+
+### [TC-PAGE-01] Pagination - Page 1, PageSize 2
+GET {{baseUrl}}/api/journeys?page=1&pageSize=2
+Accept: application/json
+
+### [TC-PAGE-02] Pagination - Page 2, PageSize 2
+GET {{baseUrl}}/api/journeys?page=2&pageSize=2
+Accept: application/json
+
+### [TC-PAGE-03] Pagination - PageSize vuot MaxPageSize (100) -> tu dong cap ve 100
+# Expected: 200 OK, pagination.pageSize = 100
+GET {{baseUrl}}/api/journeys?page=1&pageSize=500
+Accept: application/json
+
+### [TC-PAGE-04] Pagination - Page <= 0 hoac PageSize <= 0 -> fallback default (1 & 5)
+# Expected: 200 OK, pagination.page = 1, pagination.pageSize = 5
+GET {{baseUrl}}/api/journeys?page=0&pageSize=-5
+Accept: application/json
+
+### [TC-PAGE-05] Pagination - Page vuot qua totalPages -> tra ve mang rong
+# Expected: 200 OK, data: []
+GET {{baseUrl}}/api/journeys?page=9999&pageSize=5
+Accept: application/json
+
+### -----------------------------------------------------------------------------
+### SEARCH VALIDATION ERRORS (Expected: 400 Bad Request)
+### -----------------------------------------------------------------------------
+
+### [TC-SEARCH-ERR-01] AmountFrom am (< 0)
+# Expected: 400 Bad Request, fieldErrors: amountFrom
+GET {{baseUrl}}/api/journeys?amountFrom=-10
+Accept: application/json
+
+### [TC-SEARCH-ERR-02] AmountTo am (< 0)
+# Expected: 400 Bad Request, fieldErrors: amountTo
+GET {{baseUrl}}/api/journeys?amountTo=-1
+Accept: application/json
+
+### [TC-SEARCH-ERR-03] AmountFrom > AmountTo
+# Expected: 400 Bad Request, fieldErrors: amount
+GET {{baseUrl}}/api/journeys?amountFrom=1000&amountTo=500
+Accept: application/json
+
+### [TC-SEARCH-ERR-04] StartDateFrom > StartDateTo
+# Expected: 400 Bad Request, fieldErrors: startDate
+GET {{baseUrl}}/api/journeys?startDateFrom=2026-12-31&startDateTo=2026-01-01
+Accept: application/json
+
+### [TC-SEARCH-ERR-05] EndDateFrom > EndDateTo
+# Expected: 400 Bad Request, fieldErrors: endDate
+GET {{baseUrl}}/api/journeys?endDateFrom=2026-12-31&endDateTo=2026-06-01
+Accept: application/json
+
+### [TC-SEARCH-ERR-06] Keyword qua 200 ky tu
+# Expected: 400 Bad Request, fieldErrors: keyword
+GET {{baseUrl}}/api/journeys?keyword=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Accept: application/json
+
+### [TC-SEARCH-ERR-07] Invalid Status enum value
+# Expected: 400 Bad Request (ModelState validation)
+GET {{baseUrl}}/api/journeys?status=UnknownStatus
+Accept: application/json

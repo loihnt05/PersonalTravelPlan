@@ -1,0 +1,215 @@
+### =============================================================================
+### 02 - Journeys CRUD & Bulk Delete End-to-End Flow (Chained Requests)
+### Huong dan: Bam "Send Request" lan luot tu tren xuong duoi.
+### Cac bien ID va RowVersion se tu dong lay tu response cua buoc truoc.
+### Tuong thich: VS Code (REST Client), Visual Studio 2022+ (.http), Rider.
+### Luu y: Neu rowVersion Base64 co dau '+', khi truyen qua query DELETE can
+### encode '+' thanh '%2B' (neu gap 400/409).
+### =============================================================================
+
+@baseUrl = http://localhost:5000
+
+### [STEP 1] Lay reference data de lay countryId & currencyId hop le
+# @name refData
+GET {{baseUrl}}/api/reference-data
+Accept: application/json
+
+### [STEP 2] Lay danh sach places cua country dau tien
+# @name countryPlaces
+GET {{baseUrl}}/api/countries/{{refData.response.body.$.data.countries[0].id}}/places
+Accept: application/json
+
+### [TC-CRUD-01] Create Journey - Full fields (Status = Planning)
+# Expected: 201 Created, Location header, data.id & data.rowVersion
+# @name createPlanning
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "name": "Autumn Trip 2026",
+  "description": "Explore iconic cities, local food, and historic landmarks.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "placeIds": [
+    {{countryPlaces.response.body.$.data[0].id}},
+    {{countryPlaces.response.body.$.data[1].id}}
+  ],
+  "startDate": "2026-10-01",
+  "endDate": "2026-10-05",
+  "currencyId": {{refData.response.body.$.data.currencies[0].id}},
+  "amount": 1500.50,
+  "durationDay": 5,
+  "durationNight": 4,
+  "status": "Planning"
+}
+
+### [TC-CRUD-02] Create Journey - Required fields only (Minimal payload)
+# Expected: 201 Created, optional fields null/empty
+# @name createMinimal
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "name": "Quick Weekend Plan",
+  "description": "Short spontaneous getaway with minimal details.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "startDate": "2026-11-10",
+  "status": "Planning"
+}
+
+### [TC-CRUD-03] Create Journey - Status = InProgress (de test khong duoc xoa)
+# Expected: 201 Created
+# @name createInProgress
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "name": "Active Business Journey",
+  "description": "Currently in progress - cannot be deleted.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "placeIds": [
+    {{countryPlaces.response.body.$.data[0].id}}
+  ],
+  "startDate": "2026-09-01",
+  "endDate": "2026-09-04",
+  "currencyId": {{refData.response.body.$.data.currencies[0].id}},
+  "amount": 2500.00,
+  "durationDay": 4,
+  "durationNight": 3,
+  "status": "InProgress"
+}
+
+### [TC-CRUD-04] Get Journey Detail by ID (EN)
+# Expected: 200 OK, khop thong tin vua tao
+GET {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}
+Accept: application/json
+Accept-Language: en
+
+### [TC-CRUD-05] Get Journey Detail by ID (FR)
+# Expected: 200 OK, countryName, places, statusLabel theo tieng Phap
+GET {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}
+Accept: application/json
+Accept-Language: fr
+
+### [TC-CRUD-06] Update Journey - Valid RowVersion
+# Expected: 200 OK, data updated, rowVersion moi khac rowVersion cu
+# @name updatePlanning
+PUT {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "name": "Autumn Trip 2026 (Updated)",
+  "description": "Updated itinerary with revised budget and single destination.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "placeIds": [
+    {{countryPlaces.response.body.$.data[0].id}}
+  ],
+  "startDate": "2026-10-02",
+  "endDate": "2026-10-06",
+  "currencyId": {{refData.response.body.$.data.currencies[0].id}},
+  "amount": 1850.75,
+  "durationDay": 5,
+  "durationNight": 4,
+  "status": "Planning",
+  "rowVersion": "{{createPlanning.response.body.$.data.rowVersion}}"
+}
+
+### [TC-CRUD-07] Update Journey - Stale RowVersion (Optimistic Concurrency)
+# Expected: 409 Conflict, errorCode = "CONCURRENT_UPDATE"
+PUT {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "name": "Conflicting Update",
+  "description": "Should fail because rowVersion is outdated.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "placeIds": [
+    {{countryPlaces.response.body.$.data[0].id}}
+  ],
+  "startDate": "2026-10-02",
+  "endDate": "2026-10-06",
+  "currencyId": {{refData.response.body.$.data.currencies[0].id}},
+  "amount": 1900.00,
+  "durationDay": 5,
+  "durationNight": 4,
+  "status": "Planning",
+  "rowVersion": "{{createPlanning.response.body.$.data.rowVersion}}"
+}
+
+### [TC-CRUD-08] Delete Journey - Stale RowVersion
+# Expected: 409 Conflict, errorCode = "CONCURRENT_UPDATE"
+DELETE {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}?rowVersion={{createPlanning.response.body.$.data.rowVersion}}
+Accept: application/json
+
+### [TC-CRUD-09] Delete Journey - Success (Planning + latest RowVersion)
+# Expected: 200 OK, deletedCount = 1
+DELETE {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}?rowVersion={{updatePlanning.response.body.$.data.rowVersion}}
+Accept: application/json
+
+### [TC-CRUD-10] Verify deleted Journey returns 404
+# Expected: 404 Not Found, errorCode = "JOURNEY_NOT_FOUND"
+GET {{baseUrl}}/api/journeys/{{createPlanning.response.body.$.data.id}}
+Accept: application/json
+
+### [TC-CRUD-11] Delete Journey - Not Allowed (Status = InProgress)
+# Expected: 400 Bad Request, errorCode = "JOURNEY_DELETION_NOT_ALLOWED"
+DELETE {{baseUrl}}/api/journeys/{{createInProgress.response.body.$.data.id}}?rowVersion={{createInProgress.response.body.$.data.rowVersion}}
+Accept: application/json
+
+### [TC-BULK-01] Setup - Tao them Journey Planning thu 2 cho Bulk Delete
+# @name createBulkItem2
+POST {{baseUrl}}/api/journeys
+Content-Type: application/json
+
+{
+  "name": "Bulk Delete Candidate 2",
+  "description": "Created for testing bulk delete.",
+  "countryId": {{refData.response.body.$.data.countries[0].id}},
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-03",
+  "durationDay": 3,
+  "durationNight": 2,
+  "status": "Planning"
+}
+
+### [TC-BULK-02] Bulk Delete - Fail atomic neu co 1 item InProgress
+# Expected: 400 Bad Request (JOURNEY_DELETION_NOT_ALLOWED), KHONG item nao bi xoa
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "items": [
+    {
+      "id": {{createMinimal.response.body.$.data.id}},
+      "rowVersion": "{{createMinimal.response.body.$.data.rowVersion}}"
+    },
+    {
+      "id": {{createInProgress.response.body.$.data.id}},
+      "rowVersion": "{{createInProgress.response.body.$.data.rowVersion}}"
+    }
+  ]
+}
+
+### [TC-BULK-03] Bulk Delete - Success (2 Planning journeys)
+# Expected: 200 OK, deletedCount = 2
+POST {{baseUrl}}/api/journeys/bulk-delete
+Content-Type: application/json
+Accept-Language: en
+
+{
+  "items": [
+    {
+      "id": {{createMinimal.response.body.$.data.id}},
+      "rowVersion": "{{createMinimal.response.body.$.data.rowVersion}}"
+    },
+    {
+      "id": {{createBulkItem2.response.body.$.data.id}},
+      "rowVersion": "{{createBulkItem2.response.body.$.data.rowVersion}}"
+    }
+  ]
+}
