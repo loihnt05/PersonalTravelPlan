@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Ptp.Business.Dtos.Common;
+using Ptp.Business.Dtos.Images;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
 using Ptp.Business.Mapping;
@@ -27,10 +29,13 @@ namespace Ptp.Business.Services {
 
         private const string JOURNEY_ENTITY_NAME = "Journey";
         private const string DESCENDING_DIRECTION = "desc";
+        private const string DEFAULT_IMAGE_NAME = "image";
 
         private readonly IJourneyRepository m_journeyRepository;
         private readonly IUnitOfWork m_unitOfWork;
         private readonly IJourneyValidator m_journeyValidator;
+        private readonly IImageFileValidator m_imageFileValidator;
+        private readonly IFileStorageService m_fileStorageService;
         private readonly IMessageLocalizer m_localizer;
         private readonly IMapper m_mapper;
         private readonly SearchOptions m_searchOptions;
@@ -44,6 +49,8 @@ namespace Ptp.Business.Services {
             IJourneyRepository journeyRepository,
             IUnitOfWork unitOfWork,
             IJourneyValidator journeyValidator,
+            IImageFileValidator imageFileValidator,
+            IFileStorageService fileStorageService,
             IMessageLocalizer localizer,
             IMapper mapper,
             IOptions<SearchOptions> searchOptions,
@@ -51,6 +58,8 @@ namespace Ptp.Business.Services {
             m_journeyRepository = journeyRepository;
             m_unitOfWork = unitOfWork;
             m_journeyValidator = journeyValidator;
+            m_imageFileValidator = imageFileValidator;
+            m_fileStorageService = fileStorageService;
             m_localizer = localizer;
             m_mapper = mapper;
             m_searchOptions = searchOptions.Value;
@@ -137,27 +146,53 @@ namespace Ptp.Business.Services {
             return m_mapper.MapWithLocalization<JourneyDetailDto>(journey, culture, m_localizer);
         }
 
-        public async Task<JourneyDetailDto> CreateAsync(
+        public Task<JourneyDetailDto> CreateAsync(
             CreateJourneyRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
+            return CreateAsync(request, Array.Empty<UploadedFileData>(), culture, cancellationToken);
+        }
+
+        public async Task<JourneyDetailDto> CreateAsync(
+            CreateJourneyRequestDto request,
+            IReadOnlyList<UploadedFileData> images,
+            CultureInfo culture,
+            CancellationToken cancellationToken = default) {
             await m_journeyValidator.ValidateCreateAsync(request, culture, cancellationToken);
+            m_imageFileValidator.ValidateBatch(images, culture);
 
             Journey journey = m_mapper.Map<Journey>(request);
             SyncJourneyPlaces(journey, request.PlaceIds);
 
-            await m_journeyRepository.AddAsync(journey, cancellationToken);
-            await m_unitOfWork.SaveChangesAsync(cancellationToken);
+            List<string> savedFiles = new List<string>();
+            try {
+                await AppendUploadedImagesAsync(journey, images, savedFiles, cancellationToken);
+                await m_journeyRepository.AddAsync(journey, cancellationToken);
+                await m_unitOfWork.SaveChangesAsync(cancellationToken);
+            } catch (Exception exception) when (!IsCriticalException(exception)) {
+                DeleteFilesBestEffort(savedFiles);
+                throw;
+            }
 
             return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
+        }
+
+        public Task<JourneyDetailDto> UpdateAsync(
+            long journeyId,
+            UpdateJourneyRequestDto request,
+            CultureInfo culture,
+            CancellationToken cancellationToken = default) {
+            return UpdateAsync(journeyId, request, Array.Empty<UploadedFileData>(), culture, cancellationToken);
         }
 
         public async Task<JourneyDetailDto> UpdateAsync(
             long journeyId,
             UpdateJourneyRequestDto request,
+            IReadOnlyList<UploadedFileData> images,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             await m_journeyValidator.ValidateUpdateAsync(journeyId, request, culture, cancellationToken);
+            m_imageFileValidator.ValidateBatch(images, culture);
 
             Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
                 journeyId,
@@ -179,12 +214,22 @@ namespace Ptp.Business.Services {
             m_journeyRepository.MarkModified(journey);
             SyncJourneyPlaces(journey, request.PlaceIds);
 
+            List<string> filesToDeleteAfterCommit = RemoveRequestedImages(journey, request.DeletedImageIds);
+            ReindexImageOrder(journey);
+
+            List<string> newlySavedFiles = new List<string>();
             try {
+                await AppendUploadedImagesAsync(journey, images, newlySavedFiles, cancellationToken);
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
+                DeleteFilesBestEffort(newlySavedFiles);
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
+            } catch (Exception exception) when (!IsCriticalException(exception)) {
+                DeleteFilesBestEffort(newlySavedFiles);
+                throw;
             }
 
+            DeleteFilesBestEffort(filesToDeleteAfterCommit);
             return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
         }
 
@@ -215,6 +260,10 @@ namespace Ptp.Business.Services {
                 throw new JourneyDeletionNotAllowedException(journeyId, journey.Status);
             }
 
+            List<string> filesToDeleteAfterCommit = journey.Images
+                .Select(image => image.StoredFileName)
+                .ToList();
+
             m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
             m_journeyRepository.Remove(journey);
 
@@ -223,6 +272,8 @@ namespace Ptp.Business.Services {
             } catch (DbUpdateConcurrencyException concurrencyException) {
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
             }
+
+            DeleteFilesBestEffort(filesToDeleteAfterCommit);
         }
 
         public async Task BulkDeleteAsync(
@@ -274,6 +325,11 @@ namespace Ptp.Business.Services {
                 m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
             }
 
+            List<string> filesToDeleteAfterCommit = journeys
+                .SelectMany(journey => journey.Images)
+                .Select(image => image.StoredFileName)
+                .ToList();
+
             m_journeyRepository.RemoveRange(journeys);
 
             try {
@@ -282,6 +338,135 @@ namespace Ptp.Business.Services {
                 long firstId = expectedVersionsById.Keys.First();
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, firstId, concurrencyException);
             }
+
+            DeleteFilesBestEffort(filesToDeleteAfterCommit);
+        }
+
+        public async Task<JourneyDetailDto> UploadImagesAsync(
+            long journeyId,
+            string expectedRowVersion,
+            IReadOnlyList<UploadedFileData> images,
+            CultureInfo culture,
+            CancellationToken cancellationToken = default) {
+            m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
+            bool hasImages = images != null && images.Count > 0;
+            if (!hasImages) {
+                string emptyMessage = m_localizer.GetText(LocalizationKeys.ERROR_FILE_EMPTY, culture, DEFAULT_IMAGE_NAME);
+                throw new InvalidFileUploadException(
+                    DEFAULT_IMAGE_NAME,
+                    LocalizationKeys.ERROR_FILE_EMPTY,
+                    emptyMessage,
+                    DEFAULT_IMAGE_NAME);
+            }
+
+            m_imageFileValidator.ValidateBatch(images!, culture);
+            RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
+
+            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
+                journeyId,
+                asNoTracking: false,
+                cancellationToken);
+
+            if (journey == null) {
+                throw new JourneyNotFoundException(journeyId);
+            }
+
+            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
+            if (!isRowVersionMatch) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
+            }
+
+            m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
+            m_journeyRepository.MarkModified(journey);
+            ReindexImageOrder(journey);
+
+            List<string> newlySavedFiles = new List<string>();
+            try {
+                await AppendUploadedImagesAsync(journey, images!, newlySavedFiles, cancellationToken);
+                await m_unitOfWork.SaveChangesAsync(cancellationToken);
+            } catch (DbUpdateConcurrencyException concurrencyException) {
+                DeleteFilesBestEffort(newlySavedFiles);
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
+            } catch (Exception exception) when (!IsCriticalException(exception)) {
+                DeleteFilesBestEffort(newlySavedFiles);
+                throw;
+            }
+
+            return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
+        }
+
+        public async Task<JourneyDetailDto> DeleteImageAsync(
+            long journeyId,
+            long imageId,
+            string expectedRowVersion,
+            CultureInfo culture,
+            CancellationToken cancellationToken = default) {
+            m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
+            if (imageId <= 0) {
+                throw new ImageNotFoundException(imageId);
+            }
+
+            RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
+
+            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
+                journeyId,
+                asNoTracking: false,
+                cancellationToken);
+
+            if (journey == null) {
+                throw new JourneyNotFoundException(journeyId);
+            }
+
+            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
+            if (!isRowVersionMatch) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
+            }
+
+            JourneyImage? targetImage = journey.Images.FirstOrDefault(image => image.Id == imageId);
+            if (targetImage == null) {
+                throw new ImageNotFoundException(imageId);
+            }
+
+            string storedFileName = targetImage.StoredFileName;
+            journey.Images.Remove(targetImage);
+            m_journeyRepository.RemoveImage(targetImage);
+            ReindexImageOrder(journey);
+
+            m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
+            m_journeyRepository.MarkModified(journey);
+
+            try {
+                await m_unitOfWork.SaveChangesAsync(cancellationToken);
+            } catch (DbUpdateConcurrencyException concurrencyException) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
+            }
+
+            m_fileStorageService.DeleteIfExists(storedFileName);
+            return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
+        }
+
+        public async Task<ImageFileResultDto> GetImageContentAsync(
+            long imageId,
+            CancellationToken cancellationToken = default) {
+            if (imageId <= 0) {
+                throw new ImageNotFoundException(imageId);
+            }
+
+            JourneyImage? image = await m_journeyRepository.GetImageByIdAsync(imageId, cancellationToken);
+            if (image == null) {
+                throw new ImageNotFoundException(imageId);
+            }
+
+            Stream? contentStream = m_fileStorageService.OpenRead(image.StoredFileName);
+            if (contentStream == null) {
+                throw new ImageNotFoundException(imageId);
+            }
+
+            return new ImageFileResultDto {
+                Content = contentStream,
+                ContentType = image.ContentType,
+                OriginalFileName = image.OriginalFileName
+            };
         }
 
         private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
@@ -306,6 +491,102 @@ namespace Ptp.Business.Services {
                     });
                 }
             }
+        }
+
+        private async Task AppendUploadedImagesAsync(
+            Journey journey,
+            IReadOnlyList<UploadedFileData> images,
+            List<string> savedFiles,
+            CancellationToken cancellationToken) {
+            bool hasImages = images != null && images.Count > 0;
+            if (!hasImages) {
+                return;
+            }
+
+            int nextDisplayOrder = journey.Images.Count == 0
+                ? 0
+                : journey.Images.Max(image => image.DisplayOrder) + 1;
+
+            foreach (UploadedFileData file in images!) {
+                string storedFileName = await m_fileStorageService.SaveAsync(
+                    file.OriginalFileName,
+                    file.Content,
+                    cancellationToken);
+                savedFiles.Add(storedFileName);
+
+                journey.Images.Add(new JourneyImage {
+                    Journey = journey,
+                    OriginalFileName = SanitizeOriginalFileName(file.OriginalFileName),
+                    StoredFileName = storedFileName,
+                    ContentType = NormalizeContentType(file.ContentType),
+                    FileSize = file.Content.LongLength,
+                    DisplayOrder = nextDisplayOrder
+                });
+
+                nextDisplayOrder++;
+            }
+        }
+
+        private List<string> RemoveRequestedImages(Journey journey, List<long>? deletedImageIds) {
+            List<string> filesToDelete = new List<string>();
+            bool hasDeletions = deletedImageIds != null && deletedImageIds.Count > 0;
+            if (!hasDeletions) {
+                return filesToDelete;
+            }
+
+            HashSet<long> targetIds = new HashSet<long>(deletedImageIds!);
+            List<JourneyImage> imagesToRemove = journey.Images
+                .Where(image => targetIds.Contains(image.Id))
+                .ToList();
+
+            foreach (JourneyImage image in imagesToRemove) {
+                filesToDelete.Add(image.StoredFileName);
+                journey.Images.Remove(image);
+                m_journeyRepository.RemoveImage(image);
+            }
+
+            return filesToDelete;
+        }
+
+        private static void ReindexImageOrder(Journey journey) {
+            List<JourneyImage> orderedImages = journey.Images
+                .OrderBy(image => image.DisplayOrder)
+                .ThenBy(image => image.Id)
+                .ToList();
+
+            int displayOrder = 0;
+            foreach (JourneyImage image in orderedImages) {
+                image.DisplayOrder = displayOrder;
+                displayOrder++;
+            }
+        }
+
+        private void DeleteFilesBestEffort(IEnumerable<string> storedFileNames) {
+            foreach (string storedFileName in storedFileNames) {
+                m_fileStorageService.DeleteIfExists(storedFileName);
+            }
+        }
+
+        private static string SanitizeOriginalFileName(string originalFileName) {
+            string fileName = Path.GetFileName(originalFileName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(fileName)) {
+                return DEFAULT_IMAGE_NAME;
+            }
+
+            if (fileName.Length > ValidationConstants.MAX_FILE_NAME_LENGTH) {
+                return fileName.Substring(0, ValidationConstants.MAX_FILE_NAME_LENGTH);
+            }
+
+            return fileName;
+        }
+
+        private static string NormalizeContentType(string contentType) {
+            string mediaType = (contentType ?? string.Empty).Split(';')[0].Trim();
+            if (mediaType.Length > ValidationConstants.MAX_CONTENT_TYPE_LENGTH) {
+                return mediaType.Substring(0, ValidationConstants.MAX_CONTENT_TYPE_LENGTH);
+            }
+
+            return mediaType;
         }
 
         private async Task<JourneyDetailDto> LoadDetailAfterCommitAsync(

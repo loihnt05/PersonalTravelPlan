@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Ptp.Business.Dtos.Images;
 using Ptp.Business.Dtos.Reference;
 
 namespace Ptp.Business.Dtos.Journeys {
@@ -50,6 +51,11 @@ namespace Ptp.Business.Dtos.Journeys {
             get;
             set;
         } = Array.Empty<PlaceDto>();
+
+        public IReadOnlyList<JourneyImageDto> Images {
+            get;
+            set;
+        } = Array.Empty<JourneyImageDto>();
 
         public DateOnly StartDate {
             get;

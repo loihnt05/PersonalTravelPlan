@@ -105,6 +105,21 @@
   <data name="Error.JourneyNotFound" xml:space="preserve">
     <value>Le voyage demandé n'existe plus.</value>
   </data>
+  <data name="Error.ImageNotFound" xml:space="preserve">
+    <value>L'image demandée est introuvable.</value>
+  </data>
+  <data name="Error.FileTypeInvalid" xml:space="preserve">
+    <value>Type de fichier non pris en charge pour "{0}". Formats supportés : {1}.</value>
+  </data>
+  <data name="Error.FileSizeExceeded" xml:space="preserve">
+    <value>Le fichier "{0}" dépasse la taille maximale autorisée de {1} Mo.</value>
+  </data>
+  <data name="Error.FileEmpty" xml:space="preserve">
+    <value>Le fichier téléversé "{0}" est vide.</value>
+  </data>
+  <data name="Error.TooManyFiles" xml:space="preserve">
+    <value>Vous pouvez téléverser au maximum {0} images par requête.</value>
+  </data>
   <data name="Error.ConcurrentUpdate" xml:space="preserve">
     <value>Ce voyage a été modifié par un autre utilisateur. Veuillez actualiser et réessayer.</value>
   </data>
@@ -146,5 +161,11 @@
   </data>
   <data name="Response.JourneysBulkDeleted" xml:space="preserve">
     <value>Les voyages sélectionnés ont été supprimés avec succès.</value>
+  </data>
+  <data name="Response.ImagesUploaded" xml:space="preserve">
+    <value>Images téléversées avec succès.</value>
+  </data>
+  <data name="Response.ImageDeleted" xml:space="preserve">
+    <value>Image supprimée avec succès.</value>
   </data>
 </root>

@@ -71,6 +71,11 @@ namespace Ptp.Data.Entities {
             set;
         } = new List<JourneyPlace>();
 
+        public ICollection<JourneyImage> Images {
+            get;
+            set;
+        } = new List<JourneyImage>();
+
         #endregion Properties
     }
 }
