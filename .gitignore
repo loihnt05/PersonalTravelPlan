@@ -1,9 +1,3 @@
-# Track only BE, FE, and .gitignore at repository root
-/*
-!.gitignore
-!/BE/
-!/FE/
-
 # Visual Studio / IDE
 .vs/
 *.suo
@@ -31,14 +25,6 @@ CoverageReport/
 project.lock.json
 project.fragment.lock.json
 artifacts/
-
-# Frontend (Angular / Node)
-node_modules/
-dist/
-.angular/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
 # OS generated files
 Thumbs.db
