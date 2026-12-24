@@ -49,7 +49,7 @@ namespace Ptp.Api.Extensions {
 
             services.AddSingleton<IMessageLocalizer, ResourceMessageLocalizer>();
 
-            services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<PtpDbContext>());
             services.AddScoped<IReferenceDataRepository, ReferenceDataRepository>();
             services.AddScoped<IJourneyRepository, JourneyRepository>();
 

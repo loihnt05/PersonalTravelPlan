@@ -4,9 +4,10 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Ptp.Data.Entities;
+using Ptp.Data.Interfaces;
 
 namespace Ptp.Data.Context {
-    public sealed class PtpDbContext : DbContext {
+    public sealed class PtpDbContext : DbContext, IUnitOfWork {
         #region Constructors
 
         public PtpDbContext(DbContextOptions<PtpDbContext> options)
