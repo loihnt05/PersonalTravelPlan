@@ -7,15 +7,12 @@ namespace Ptp.Data.Interfaces {
     public interface IReferenceDataRepository {
         #region Methods
 
-        Task<IReadOnlyList<Country>> GetAllCountriesAsync(
-            bool useFrenchOrder,
-            CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<Country>> GetAllCountriesAsync(CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<Currency>> GetAllCurrenciesAsync(CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<Place>> GetPlacesByCountryIdAsync(
             long countryId,
-            bool useFrenchOrder,
             CancellationToken cancellationToken = default);
 
         Task<bool> CountryExistsAsync(long countryId, CancellationToken cancellationToken = default);

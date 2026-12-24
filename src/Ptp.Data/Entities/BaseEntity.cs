@@ -14,6 +14,16 @@ namespace Ptp.Data.Entities {
             set;
         } = Array.Empty<byte>();
 
+        public DateTime CreatedAt {
+            get;
+            set;
+        }
+
+        public DateTime UpdatedAt {
+            get;
+            set;
+        }
+
         #endregion Properties
     }
 }

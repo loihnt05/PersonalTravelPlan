@@ -74,6 +74,16 @@ namespace Ptp.Business.Dtos.Journeys {
             set;
         } = string.Empty;
 
+        public DateTime CreatedAt {
+            get;
+            set;
+        }
+
+        public DateTime UpdatedAt {
+            get;
+            set;
+        }
+
         #endregion Properties
     }
 }

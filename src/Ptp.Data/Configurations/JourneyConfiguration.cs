@@ -29,6 +29,16 @@ namespace Ptp.Data.Configurations {
                 .IsRowVersion()
                 .IsConcurrencyToken();
 
+            builder.Property(journey => journey.CreatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            builder.Property(journey => journey.UpdatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
             builder.Property(journey => journey.Name)
                 .IsRequired()
                 .HasMaxLength(ValidationConstants.MAX_NAME_LENGTH);

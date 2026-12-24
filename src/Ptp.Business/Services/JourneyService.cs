@@ -20,13 +20,13 @@ using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Data.Entities;
 using Ptp.Data.Interfaces;
-using Ptp.Data.Models;
 
 namespace Ptp.Business.Services {
     public sealed class JourneyService : IJourneyService {
         #region Fields
 
         private const string JOURNEY_ENTITY_NAME = "Journey";
+        private const string DESCENDING_DIRECTION = "desc";
 
         private readonly IJourneyRepository m_journeyRepository;
         private readonly IUnitOfWork m_unitOfWork;
@@ -72,34 +72,52 @@ namespace Ptp.Business.Services {
                 ? request.PageSize.Value
                 : m_searchOptions.DefaultPageSize;
             int pageSize = Math.Min(requestedPageSize, m_searchOptions.MaxPageSize);
+            bool useFrenchNames = m_localizer.IsFrench(culture);
 
-            JourneySearchFilter filter = m_mapper.Map<JourneySearchFilter>(request);
-            filter.UseFrenchNames = m_localizer.IsFrench(culture);
-            filter.Page = page;
-            filter.PageSize = pageSize;
-            filter.MaxRowsLimit = m_searchOptions.MaxSearchRows;
+            IQueryable<Journey> filteredQuery = ApplyFilters(m_journeyRepository.GetQueryable(), request);
+            int totalCount = await m_journeyRepository.CountAsync(filteredQuery, cancellationToken);
 
-            PagedQueryResult<JourneyListProjection> queryResult = await m_journeyRepository.SearchAsync(
-                filter,
-                cancellationToken);
+            bool isLimitReached = totalCount > m_searchOptions.MaxSearchRows;
+            int effectiveTotalCount = isLimitReached ? m_searchOptions.MaxSearchRows : totalCount;
+            int totalPages = effectiveTotalCount == 0
+                ? 0
+                : (int)Math.Ceiling(effectiveTotalCount / (double)pageSize);
 
+            long skipCountLong = ((long)page - 1L) * pageSize;
+            if (effectiveTotalCount <= 0 || skipCountLong >= effectiveTotalCount) {
+                return new PagedResultDto<JourneyListItemDto> {
+                    Items = Array.Empty<JourneyListItemDto>(),
+                    Page = page,
+                    PageSize = pageSize,
+                    TotalCount = totalCount,
+                    EffectiveTotalCount = effectiveTotalCount,
+                    TotalPages = totalPages,
+                    IsLimitReached = isLimitReached
+                };
+            }
+
+            int skipCount = (int)skipCountLong;
+            int remainingRows = effectiveTotalCount - skipCount;
+            int takeCount = Math.Min(pageSize, remainingRows);
+
+            IQueryable<Journey> pagedQuery = ApplySorting(filteredQuery, request, useFrenchNames)
+                .Skip(skipCount)
+                .Take(takeCount);
+
+            IReadOnlyList<Journey> journeys = await m_journeyRepository.ToListAsync(pagedQuery, cancellationToken);
             List<JourneyListItemDto> mappedItems = m_mapper.MapWithLocalization<List<JourneyListItemDto>>(
-                queryResult.Items,
+                journeys,
                 culture,
                 m_localizer);
-
-            int totalPages = queryResult.EffectiveTotalCount == 0
-                ? 0
-                : (int)Math.Ceiling(queryResult.EffectiveTotalCount / (double)pageSize);
 
             return new PagedResultDto<JourneyListItemDto> {
                 Items = mappedItems,
                 Page = page,
                 PageSize = pageSize,
-                TotalCount = queryResult.TotalCount,
-                EffectiveTotalCount = queryResult.EffectiveTotalCount,
+                TotalCount = totalCount,
+                EffectiveTotalCount = effectiveTotalCount,
                 TotalPages = totalPages,
-                IsLimitReached = queryResult.IsLimitReached
+                IsLimitReached = isLimitReached
             };
         }
 
@@ -128,15 +146,8 @@ namespace Ptp.Business.Services {
             Journey journey = m_mapper.Map<Journey>(request);
             SyncJourneyPlaces(journey, request.PlaceIds);
 
-            try {
-                await m_unitOfWork.BeginTransactionAsync(cancellationToken);
-                await m_journeyRepository.AddAsync(journey, cancellationToken);
-                await m_unitOfWork.SaveChangesAsync(cancellationToken);
-                await m_unitOfWork.CommitTransactionAsync(cancellationToken);
-            } catch (Exception) {
-                await SafeRollbackAsync(cancellationToken);
-                throw;
-            }
+            await m_journeyRepository.AddAsync(journey, cancellationToken);
+            await m_unitOfWork.SaveChangesAsync(cancellationToken);
 
             return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
         }
@@ -148,42 +159,33 @@ namespace Ptp.Business.Services {
             CancellationToken cancellationToken = default) {
             await m_journeyValidator.ValidateUpdateAsync(journeyId, request, culture, cancellationToken);
 
-            Journey committedJourney;
-            try {
-                await m_unitOfWork.BeginTransactionAsync(cancellationToken);
+            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
+                journeyId,
+                asNoTracking: false,
+                cancellationToken);
 
-                Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
-                    journeyId,
-                    asNoTracking: false,
-                    cancellationToken);
-
-                if (journey == null) {
-                    throw new JourneyNotFoundException(journeyId);
-                }
-
-                RowVersionHelper.TryDecode(request.RowVersion, out byte[] expectedRowVersion);
-                bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedRowVersion);
-                if (!isRowVersionMatch) {
-                    throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-                }
-
-                m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
-                m_mapper.Map(request, journey);
-                m_journeyRepository.MarkModified(journey);
-                SyncJourneyPlaces(journey, request.PlaceIds);
-
-                await m_unitOfWork.SaveChangesAsync(cancellationToken);
-                await m_unitOfWork.CommitTransactionAsync(cancellationToken);
-                committedJourney = journey;
-            } catch (DbUpdateConcurrencyException concurrencyException) {
-                await SafeRollbackAsync(cancellationToken);
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
-            } catch (Exception) {
-                await SafeRollbackAsync(cancellationToken);
-                throw;
+            if (journey == null) {
+                throw new JourneyNotFoundException(journeyId);
             }
 
-            return await LoadDetailAfterCommitAsync(committedJourney, culture, cancellationToken);
+            RowVersionHelper.TryDecode(request.RowVersion, out byte[] expectedRowVersion);
+            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedRowVersion);
+            if (!isRowVersionMatch) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
+            }
+
+            m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
+            m_mapper.Map(request, journey);
+            m_journeyRepository.MarkModified(journey);
+            SyncJourneyPlaces(journey, request.PlaceIds);
+
+            try {
+                await m_unitOfWork.SaveChangesAsync(cancellationToken);
+            } catch (DbUpdateConcurrencyException concurrencyException) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
+            }
+
+            return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
         }
 
         public async Task DeleteAsync(
@@ -194,39 +196,32 @@ namespace Ptp.Business.Services {
             m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
             RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
 
+            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
+                journeyId,
+                asNoTracking: false,
+                cancellationToken);
+
+            if (journey == null) {
+                throw new JourneyNotFoundException(journeyId);
+            }
+
+            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
+            if (!isRowVersionMatch) {
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
+            }
+
+            bool isDeletableStatus = journey.Status == JourneyStatus.Planning;
+            if (!isDeletableStatus) {
+                throw new JourneyDeletionNotAllowedException(journeyId, journey.Status);
+            }
+
+            m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
+            m_journeyRepository.Remove(journey);
+
             try {
-                await m_unitOfWork.BeginTransactionAsync(cancellationToken);
-
-                Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
-                    journeyId,
-                    asNoTracking: false,
-                    cancellationToken);
-
-                if (journey == null) {
-                    throw new JourneyNotFoundException(journeyId);
-                }
-
-                bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
-                if (!isRowVersionMatch) {
-                    throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-                }
-
-                bool isDeletableStatus = journey.Status == JourneyStatus.Planning;
-                if (!isDeletableStatus) {
-                    throw new JourneyDeletionNotAllowedException(journeyId, journey.Status);
-                }
-
-                m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
-                m_journeyRepository.Remove(journey);
-
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
-                await m_unitOfWork.CommitTransactionAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
-                await SafeRollbackAsync(cancellationToken);
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
-            } catch (Exception) {
-                await SafeRollbackAsync(cancellationToken);
-                throw;
             }
         }
 
@@ -254,44 +249,38 @@ namespace Ptp.Business.Services {
                 itemIndex++;
             }
 
-            try {
-                await m_unitOfWork.BeginTransactionAsync(cancellationToken);
+            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(
+                expectedVersionsById.Keys.ToList(),
+                cancellationToken);
 
-                IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(
-                    expectedVersionsById.Keys.ToList(),
-                    cancellationToken);
+            Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
 
-                Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
-
-                foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
-                    bool exists = journeysById.TryGetValue(entry.Key, out Journey? journey);
-                    if (!exists || journey == null) {
-                        throw new JourneyNotFoundException(entry.Key);
-                    }
-
-                    bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, entry.Value);
-                    if (!isRowVersionMatch) {
-                        throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, entry.Key);
-                    }
-
-                    bool isDeletable = journey.Status == JourneyStatus.Planning;
-                    if (!isDeletable) {
-                        throw new JourneyDeletionNotAllowedException(entry.Key, journey.Status);
-                    }
-
-                    m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
+            foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
+                bool exists = journeysById.TryGetValue(entry.Key, out Journey? journey);
+                if (!exists || journey == null) {
+                    throw new JourneyNotFoundException(entry.Key);
                 }
 
-                m_journeyRepository.RemoveRange(journeys);
+                bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, entry.Value);
+                if (!isRowVersionMatch) {
+                    throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, entry.Key);
+                }
+
+                bool isDeletable = journey.Status == JourneyStatus.Planning;
+                if (!isDeletable) {
+                    throw new JourneyDeletionNotAllowedException(entry.Key, journey.Status);
+                }
+
+                m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
+            }
+
+            m_journeyRepository.RemoveRange(journeys);
+
+            try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
-                await m_unitOfWork.CommitTransactionAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
-                await SafeRollbackAsync(cancellationToken);
                 long firstId = expectedVersionsById.Keys.First();
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, firstId, concurrencyException);
-            } catch (Exception) {
-                await SafeRollbackAsync(cancellationToken);
-                throw;
             }
         }
 
@@ -343,12 +332,132 @@ namespace Ptp.Business.Services {
                 || exception is StackOverflowException;
         }
 
-        private async Task SafeRollbackAsync(CancellationToken cancellationToken) {
-            try {
-                await m_unitOfWork.RollbackTransactionAsync(cancellationToken);
-            } catch (Exception rollbackException) {
-                m_logger.LogError(rollbackException, "Failed to rollback database transaction.");
+        private static IQueryable<Journey> ApplyFilters(IQueryable<Journey> query, JourneySearchRequestDto request) {
+            bool hasKeyword = !string.IsNullOrWhiteSpace(request.Keyword);
+            if (hasKeyword) {
+                string normalizedKeyword = request.Keyword!.Trim().ToLower();
+                query = query.Where(journey =>
+                    journey.Name.ToLower().Contains(normalizedKeyword)
+                    || journey.Description.ToLower().Contains(normalizedKeyword));
             }
+
+            if (request.Status.HasValue) {
+                JourneyStatus targetStatus = request.Status.Value;
+                query = query.Where(journey => journey.Status == targetStatus);
+            }
+
+            if (request.CountryId.HasValue) {
+                long targetCountryId = request.CountryId.Value;
+                query = query.Where(journey => journey.CountryId == targetCountryId);
+            }
+
+            if (request.CurrencyId.HasValue) {
+                long targetCurrencyId = request.CurrencyId.Value;
+                query = query.Where(journey => journey.CurrencyId == targetCurrencyId);
+            }
+
+            if (request.AmountFrom.HasValue) {
+                decimal minAmount = request.AmountFrom.Value;
+                query = query.Where(journey => journey.Amount.HasValue && journey.Amount.Value >= minAmount);
+            }
+
+            if (request.AmountTo.HasValue) {
+                decimal maxAmount = request.AmountTo.Value;
+                query = query.Where(journey => journey.Amount.HasValue && journey.Amount.Value <= maxAmount);
+            }
+
+            if (request.StartDateFrom.HasValue) {
+                DateOnly startFrom = request.StartDateFrom.Value;
+                query = query.Where(journey => journey.StartDate >= startFrom);
+            }
+
+            if (request.StartDateTo.HasValue) {
+                DateOnly startTo = request.StartDateTo.Value;
+                query = query.Where(journey => journey.StartDate <= startTo);
+            }
+
+            if (request.EndDateFrom.HasValue) {
+                DateOnly endFrom = request.EndDateFrom.Value;
+                query = query.Where(journey => journey.EndDate.HasValue && journey.EndDate.Value >= endFrom);
+            }
+
+            if (request.EndDateTo.HasValue) {
+                DateOnly endTo = request.EndDateTo.Value;
+                query = query.Where(journey => journey.EndDate.HasValue && journey.EndDate.Value <= endTo);
+            }
+
+            return query;
+        }
+
+        private static IQueryable<Journey> ApplySorting(
+            IQueryable<Journey> query,
+            JourneySearchRequestDto request,
+            bool useFrenchNames) {
+            string sortBy = string.IsNullOrWhiteSpace(request.SortBy)
+                ? JourneySortFields.START_DATE
+                : request.SortBy.Trim();
+            bool descending = DESCENDING_DIRECTION.Equals(request.SortDirection, StringComparison.OrdinalIgnoreCase);
+
+            bool isNameSort = JourneySortFields.NAME.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isNameSort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.Name).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Name).ThenBy(journey => journey.Id);
+            }
+
+            bool isDescriptionSort = JourneySortFields.DESCRIPTION.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isDescriptionSort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.Description).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Description).ThenBy(journey => journey.Id);
+            }
+
+            bool isCountrySort = JourneySortFields.COUNTRY.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isCountrySort) {
+                if (useFrenchNames) {
+                    return descending
+                        ? query.OrderByDescending(journey => journey.Country.NameFr).ThenBy(journey => journey.Id)
+                        : query.OrderBy(journey => journey.Country.NameFr).ThenBy(journey => journey.Id);
+                }
+
+                return descending
+                    ? query.OrderByDescending(journey => journey.Country.NameEn).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Country.NameEn).ThenBy(journey => journey.Id);
+            }
+
+            bool isEndDateSort = JourneySortFields.END_DATE.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isEndDateSort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.EndDate).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.EndDate).ThenBy(journey => journey.Id);
+            }
+
+            bool isCurrencySort = JourneySortFields.CURRENCY.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isCurrencySort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.Currency != null ? journey.Currency.Code : null)
+                        .ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Currency != null ? journey.Currency.Code : null)
+                        .ThenBy(journey => journey.Id);
+            }
+
+            bool isAmountSort = JourneySortFields.AMOUNT.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isAmountSort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.Amount).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Amount).ThenBy(journey => journey.Id);
+            }
+
+            bool isStatusSort = JourneySortFields.STATUS.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
+            if (isStatusSort) {
+                return descending
+                    ? query.OrderByDescending(journey => journey.Status).ThenBy(journey => journey.Id)
+                    : query.OrderBy(journey => journey.Status).ThenBy(journey => journey.Id);
+            }
+
+            return descending
+                ? query.OrderByDescending(journey => journey.StartDate).ThenBy(journey => journey.Id)
+                : query.OrderBy(journey => journey.StartDate).ThenBy(journey => journey.Id);
         }
 
         #endregion Methods

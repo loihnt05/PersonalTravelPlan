@@ -4,24 +4,15 @@ using System.Linq;
 using AutoMapper;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Dtos.Reference;
-using Ptp.Common.Constants;
 using Ptp.Common.Helpers;
 using Ptp.Data.Entities;
-using Ptp.Data.Models;
 
 namespace Ptp.Business.Mapping {
     public sealed class JourneyMappingProfile : Profile {
-        #region Fields
-
-        private const string DESCENDING_DIRECTION = "desc";
-
-        #endregion Fields
-
         #region Constructors
 
         public JourneyMappingProfile() {
             ConfigureRequestToEntityMaps();
-            ConfigureSearchFilterMap();
             ConfigureEntityToResponseMaps();
         }
 
@@ -33,6 +24,8 @@ namespace Ptp.Business.Mapping {
             CreateMap<CreateJourneyRequestDto, Journey>()
                 .ForMember(destination => destination.Id, options => options.Ignore())
                 .ForMember(destination => destination.RowVersion, options => options.Ignore())
+                .ForMember(destination => destination.CreatedAt, options => options.Ignore())
+                .ForMember(destination => destination.UpdatedAt, options => options.Ignore())
                 .ForMember(destination => destination.Country, options => options.Ignore())
                 .ForMember(destination => destination.Currency, options => options.Ignore())
                 .ForMember(destination => destination.JourneyPlaces, options => options.Ignore())
@@ -53,6 +46,8 @@ namespace Ptp.Business.Mapping {
             CreateMap<UpdateJourneyRequestDto, Journey>()
                 .ForMember(destination => destination.Id, options => options.Ignore())
                 .ForMember(destination => destination.RowVersion, options => options.Ignore())
+                .ForMember(destination => destination.CreatedAt, options => options.Ignore())
+                .ForMember(destination => destination.UpdatedAt, options => options.Ignore())
                 .ForMember(destination => destination.Country, options => options.Ignore())
                 .ForMember(destination => destination.Currency, options => options.Ignore())
                 .ForMember(destination => destination.JourneyPlaces, options => options.Ignore())
@@ -71,31 +66,20 @@ namespace Ptp.Business.Mapping {
                     options => options.MapFrom(source => source.Status!.Value));
         }
 
-        private void ConfigureSearchFilterMap() {
-            CreateMap<JourneySearchRequestDto, JourneySearchFilter>()
-                .ForMember(
-                    destination => destination.SortBy,
-                    options => options.MapFrom(source =>
-                        string.IsNullOrWhiteSpace(source.SortBy) ? JourneySortFields.START_DATE : source.SortBy))
-                .ForMember(
-                    destination => destination.IsDescending,
-                    options => options.MapFrom(source =>
-                        DESCENDING_DIRECTION.Equals(source.SortDirection, StringComparison.OrdinalIgnoreCase)))
-                .ForMember(destination => destination.UseFrenchNames, options => options.Ignore())
-                .ForMember(destination => destination.Page, options => options.Ignore())
-                .ForMember(destination => destination.PageSize, options => options.Ignore())
-                .ForMember(destination => destination.MaxRowsLimit, options => options.Ignore());
-        }
-
         private void ConfigureEntityToResponseMaps() {
-            CreateMap<JourneyListProjection, JourneyListItemDto>()
+            CreateMap<Journey, JourneyListItemDto>()
                 .ForMember(
                     destination => destination.RowVersion,
                     options => options.MapFrom(source => RowVersionHelper.Encode(source.RowVersion)))
                 .ForMember(
                     destination => destination.CountryName,
-                    options => options.MapFrom((source, _, _, context) =>
-                        MappingContextHelper.IsFrench(context) ? source.CountryNameFr : source.CountryNameEn))
+                    options => options.MapFrom((source, _, _, context) => ResolveCountryName(source, context)))
+                .ForMember(
+                    destination => destination.CountryFlagCode,
+                    options => options.MapFrom(source => ResolveCountryFlagCode(source)))
+                .ForMember(
+                    destination => destination.CurrencyCode,
+                    options => options.MapFrom(source => ResolveCurrencyCode(source)))
                 .ForMember(
                     destination => destination.Status,
                     options => options.MapFrom(source => source.Status.ToString()))
@@ -161,14 +145,13 @@ namespace Ptp.Business.Mapping {
         }
 
         private static List<PlaceDto> ResolvePlaces(Journey journey, ResolutionContext context) {
-            bool isFrench = MappingContextHelper.IsFrench(context);
-            return journey.JourneyPlaces
+            List<Place> places = journey.JourneyPlaces
                 .Where(journeyPlace => journeyPlace.Place != null)
-                .Select(journeyPlace => new PlaceDto {
-                    Id = journeyPlace.Place.Id,
-                    CountryId = journeyPlace.Place.CountryId,
-                    Name = isFrench ? journeyPlace.Place.NameFr : journeyPlace.Place.NameEn
-                })
+                .Select(journeyPlace => journeyPlace.Place)
+                .ToList();
+
+            return context.Mapper
+                .Map<List<PlaceDto>>(places)
                 .OrderBy(place => place.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }

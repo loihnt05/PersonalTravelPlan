@@ -1,4 +1,8 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Ptp.Data.Entities;
 
 namespace Ptp.Data.Context {
@@ -47,9 +51,38 @@ namespace Ptp.Data.Context {
 
         #region Methods
 
+        public override int SaveChanges(bool acceptAllChangesOnSuccess) {
+            ApplyAuditTimestamps();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(
+            bool acceptAllChangesOnSuccess,
+            CancellationToken cancellationToken = default) {
+            ApplyAuditTimestamps();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder) {
             base.OnModelCreating(modelBuilder);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(PtpDbContext).Assembly);
+        }
+
+        private void ApplyAuditTimestamps() {
+            DateTime utcNow = DateTime.UtcNow;
+
+            foreach (EntityEntry<BaseEntity> entry in ChangeTracker.Entries<BaseEntity>()) {
+                if (entry.State == EntityState.Added) {
+                    if (entry.Entity.CreatedAt == default) {
+                        entry.Entity.CreatedAt = utcNow;
+                    }
+
+                    entry.Entity.UpdatedAt = entry.Entity.CreatedAt;
+                } else if (entry.State == EntityState.Modified) {
+                    entry.Property(entity => entity.CreatedAt).IsModified = false;
+                    entry.Entity.UpdatedAt = utcNow;
+                }
+            }
         }
 
         #endregion Methods

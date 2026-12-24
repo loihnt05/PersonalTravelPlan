@@ -16,6 +16,16 @@ namespace Ptp.Data.Configurations {
                 .IsRowVersion()
                 .IsConcurrencyToken();
 
+            builder.Property(place => place.CreatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            builder.Property(place => place.UpdatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
             builder.Property(place => place.NameEn)
                 .IsRequired()
                 .HasMaxLength(ValidationConstants.MAX_PLACE_NAME_LENGTH);

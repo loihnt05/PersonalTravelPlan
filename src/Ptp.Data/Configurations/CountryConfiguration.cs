@@ -16,6 +16,16 @@ namespace Ptp.Data.Configurations {
                 .IsRowVersion()
                 .IsConcurrencyToken();
 
+            builder.Property(country => country.CreatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            builder.Property(country => country.UpdatedAt)
+                .IsRequired()
+                .HasColumnType("datetime2")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
             builder.Property(country => country.Code)
                 .IsRequired()
                 .HasMaxLength(ValidationConstants.MAX_COUNTRY_CODE_LENGTH);

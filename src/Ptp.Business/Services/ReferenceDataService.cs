@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
@@ -41,14 +42,16 @@ namespace Ptp.Business.Services {
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             bool isFrench = m_localizer.IsFrench(culture);
-            IReadOnlyList<Country> countries = await m_referenceDataRepository.GetAllCountriesAsync(
-                isFrench,
-                cancellationToken);
+            IReadOnlyList<Country> countries = await m_referenceDataRepository.GetAllCountriesAsync(cancellationToken);
             IReadOnlyList<Currency> currencies = await m_referenceDataRepository.GetAllCurrenciesAsync(
                 cancellationToken);
 
-            List<CountryDto> countryDtos = m_mapper.MapWithCulture<List<CountryDto>>(countries, isFrench);
-            List<CurrencyDto> currencyDtos = m_mapper.MapWithCulture<List<CurrencyDto>>(currencies, isFrench);
+            List<CountryDto> countryDtos = m_mapper.MapWithCulture<List<CountryDto>>(countries, isFrench)
+                .OrderBy(country => country.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            List<CurrencyDto> currencyDtos = m_mapper.MapWithCulture<List<CurrencyDto>>(currencies, isFrench)
+                .OrderBy(currency => currency.Code, StringComparer.OrdinalIgnoreCase)
+                .ToList();
             List<StatusOptionDto> statusDtos = BuildStatusOptions(culture);
 
             return new ReferenceDataDto {
@@ -65,14 +68,15 @@ namespace Ptp.Business.Services {
             bool isFrench = m_localizer.IsFrench(culture);
             IReadOnlyList<Place> places = await m_referenceDataRepository.GetPlacesByCountryIdAsync(
                 countryId,
-                isFrench,
                 cancellationToken);
 
             if (places.Count == 0) {
                 return Array.Empty<PlaceDto>();
             }
 
-            return m_mapper.MapWithCulture<List<PlaceDto>>(places, isFrench);
+            return m_mapper.MapWithCulture<List<PlaceDto>>(places, isFrench)
+                .OrderBy(place => place.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         private List<StatusOptionDto> BuildStatusOptions(CultureInfo culture) {

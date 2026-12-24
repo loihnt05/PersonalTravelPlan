@@ -25,7 +25,6 @@ using Ptp.Common.Interfaces;
 using Ptp.Common.Localization;
 using Ptp.Data.Entities;
 using Ptp.Data.Interfaces;
-using Ptp.Data.Models;
 
 namespace Ptp.Business.Tests.Services {
     [TestFixture]
@@ -126,10 +125,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(addedJourney.Status, Is.EqualTo(JourneyStatus.Planning));
             Assert.That(addedJourney.JourneyPlaces.Select(jp => jp.PlaceId).OrderBy(id => id), Is.EqualTo(new long[] { 10, 11 }));
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
 
             Assert.That(result.Id, Is.EqualTo(42));
             Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
@@ -162,7 +158,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(frEx!.Message, Is.EqualTo("Veuillez remplir tous les champs obligatoires"));
             Assert.That(frEx.FieldErrors.Any(error => error.Field == "name" && error.Message == "Nom est obligatoire"), Is.True);
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
             m_repositoryMock.Verify(repo => repo.AddAsync(It.IsAny<Journey>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
@@ -189,7 +185,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(nullCharEx, Is.Not.Null);
             Assert.That(nullCharEx!.FieldErrors.Any(error => error.Field == "name"), Is.True);
             Assert.That(nullCharEx.FieldErrors.Any(error => error.Field == "description"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [TestCase(0)]
@@ -217,7 +213,7 @@ namespace Ptp.Business.Tests.Services {
                     error.Field == "endDate" && error.Message == "Date de debút doit être supérieur à Date de fin"),
                 Is.True);
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -252,7 +248,7 @@ namespace Ptp.Business.Tests.Services {
                     error.Field == "durationNight" && error.Message == "La valeur doit être supérieure à 0"),
                 Is.True);
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [TestCase(5, 3)]
@@ -283,7 +279,7 @@ namespace Ptp.Business.Tests.Services {
                     error.Field == "duration" && error.Message == "La valeur n'est pas valide"),
                 Is.True);
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [TestCase(3, 3)]
@@ -309,7 +305,7 @@ namespace Ptp.Business.Tests.Services {
             JourneyDetailDto result = await m_service.CreateAsync(request, new CultureInfo("en"));
 
             Assert.That(result.Id, Is.EqualTo(50));
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -350,7 +346,7 @@ namespace Ptp.Business.Tests.Services {
                     && error.Message == "Nuit n'est pas compatible avec Date de debút et Date de fin."),
                 Is.True);
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -370,7 +366,7 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "placeIds"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -403,27 +399,25 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(precisionEx, Is.Not.Null);
             Assert.That(precisionEx!.FieldErrors.Any(error => error.Field == "amount"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
-        public void CreateAsync_WhenPersistenceFails_RollsBackTransactionSafelyAndRethrowsOriginalException() {
+        public void CreateAsync_WhenPersistenceFails_RethrowsOriginalExceptionWithoutReloading() {
             CreateJourneyRequestDto request = CreateValidCreateRequest();
 
             m_unitOfWorkMock
                 .Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("Database unavailable"));
-            m_unitOfWorkMock
-                .Setup(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("Rollback connection lost"));
 
             InvalidOperationException? ex = Assert.ThrowsAsync<InvalidOperationException>(
                 async () => await m_service.CreateAsync(request, new CultureInfo("en")));
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.Message, Is.EqualTo("Database unavailable"));
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_repositoryMock.Verify(
+                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+                Times.Never);
         }
 
         [Test]
@@ -451,8 +445,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(result.Status, Is.EqualTo("Planning"));
             Assert.That(result.StatusLabel, Is.EqualTo("Planning"));
 
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -491,6 +484,8 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(enDetail.Places.Select(place => place.Name), Is.EqualTo(new string[] { "California", "New York" }));
             Assert.That(enDetail.PlaceIds, Is.EqualTo(new long[] { 1, 2 }));
             Assert.That(enDetail.CurrencyCode, Is.EqualTo("USD"));
+            Assert.That(enDetail.CreatedAt, Is.EqualTo(journey.CreatedAt));
+            Assert.That(enDetail.UpdatedAt, Is.EqualTo(journey.UpdatedAt));
 
             Assert.That(frDetail.CountryName, Is.EqualTo("États-Unis"));
             Assert.That(frDetail.StatusLabel, Is.EqualTo("En cours"));
@@ -546,10 +541,7 @@ namespace Ptp.Business.Tests.Services {
                 repo => repo.SetOriginalRowVersion(tracked, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
                 Times.Once);
             m_repositoryMock.Verify(repo => repo.MarkModified(tracked), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
 
             Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV2)));
             Assert.That(result.Status, Is.EqualTo("Finished"));
@@ -574,7 +566,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex.FieldErrors.Any(error => error.Field == "name"), Is.True);
             Assert.That(ex.FieldErrors.Any(error => error.Field == "endDate"), Is.True);
             Assert.That(ex.FieldErrors.Any(error => error.Field == "duration"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -588,8 +580,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.ThrowsAsync<JourneyNotFoundException>(
                 async () => await m_service.UpdateAsync(99, request, new CultureInfo("en")));
 
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -605,7 +596,6 @@ namespace Ptp.Business.Tests.Services {
                 async () => await m_service.UpdateAsync(5, request, new CultureInfo("en")));
 
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -624,7 +614,7 @@ namespace Ptp.Business.Tests.Services {
                 async () => await m_service.UpdateAsync(5, request, new CultureInfo("en")));
 
             m_unitOfWorkMock.Verify(
-                unitOfWork => unitOfWork.RollbackTransactionAsync(It.IsAny<CancellationToken>()),
+                unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);
         }
 
@@ -657,68 +647,102 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(result.Status, Is.EqualTo("InProgress"));
             Assert.That(result.StatusLabel, Is.EqualTo("In progress"));
 
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
         public async Task SearchAsync_BR013_BR015_BR016_WhenDefaultCriteria_UsesStartDateAscAndDefaultPagination() {
-            JourneySearchFilter? capturedFilter = null;
-            m_repositoryMock
-                .Setup(repository => repository.SearchAsync(
-                    It.IsAny<JourneySearchFilter>(),
-                    It.IsAny<CancellationToken>()))
-                .Callback<JourneySearchFilter, CancellationToken>((filter, _) => capturedFilter = filter)
-                .ReturnsAsync(new PagedQueryResult<JourneyListProjection>(
-                    Array.Empty<JourneyListProjection>(),
-                    0,
-                    0,
-                    false));
+            List<Journey> dataset = new List<Journey> {
+                new Journey {
+                    Id = 2,
+                    RowVersion = s_rowVersionV2,
+                    Name = "Later Trip",
+                    Description = "Second chronologically",
+                    CountryId = 1,
+                    Country = new Country { Id = 1, Code = "VN", NameEn = "Vietnam", NameFr = "Vietnam", FlagCode = "vn" },
+                    StartDate = new DateOnly(2026, 8, 10),
+                    Status = JourneyStatus.Planning
+                },
+                new Journey {
+                    Id = 1,
+                    RowVersion = s_rowVersionV1,
+                    Name = "Earlier Trip",
+                    Description = "First chronologically",
+                    CountryId = 1,
+                    Country = new Country { Id = 1, Code = "VN", NameEn = "Vietnam", NameFr = "Vietnam", FlagCode = "vn" },
+                    StartDate = new DateOnly(2026, 6, 1),
+                    Status = JourneyStatus.Planning
+                }
+            };
+
+            SetupQueryableSearch(dataset);
 
             PagedResultDto<JourneyListItemDto> result = await m_service.SearchAsync(
                 new JourneySearchRequestDto { Page = 0, PageSize = -5, SortBy = "   " },
                 new CultureInfo("en"));
 
-            Assert.That(capturedFilter, Is.Not.Null);
-            Assert.That(capturedFilter!.SortBy, Is.EqualTo("startDate"));
-            Assert.That(capturedFilter.IsDescending, Is.False);
-            Assert.That(capturedFilter.UseFrenchNames, Is.False);
-            Assert.That(capturedFilter.Page, Is.EqualTo(1));
-            Assert.That(capturedFilter.PageSize, Is.EqualTo(5));
-            Assert.That(capturedFilter.MaxRowsLimit, Is.EqualTo(300));
-            Assert.That(result.Items.Count, Is.EqualTo(0));
-            Assert.That(result.TotalPages, Is.EqualTo(0));
+            Assert.That(result.Page, Is.EqualTo(1));
+            Assert.That(result.PageSize, Is.EqualTo(5));
+            Assert.That(result.TotalCount, Is.EqualTo(2));
+            Assert.That(result.TotalPages, Is.EqualTo(1));
             Assert.That(result.IsLimitReached, Is.False);
+            Assert.That(result.Items.Count, Is.EqualTo(2));
+            Assert.That(result.Items[0].Id, Is.EqualTo(1));
+            Assert.That(result.Items[1].Id, Is.EqualTo(2));
         }
 
         [Test]
-        public async Task SearchAsync_BR014_MapsAllFiltersCapsPageSizeAndLocalizesOutputInFrench() {
-            JourneySearchFilter? capturedFilter = null;
-            List<JourneyListProjection> projections = new List<JourneyListProjection> {
-                new JourneyListProjection {
+        public async Task SearchAsync_BR014_AppliesAllFiltersCapsPageSizeAndLocalizesOutputInFrench() {
+            Country france = new Country { Id = 3, Code = "FR", NameEn = "France", NameFr = "France", FlagCode = "fr" };
+            Country switzerland = new Country { Id = 4, Code = "CH", NameEn = "Switzerland", NameFr = "Suisse", FlagCode = "ch" };
+            Currency eur = new Currency { Id = 2, Code = "EUR", NameEn = "Euro", NameFr = "Euro", Symbol = "€" };
+
+            List<Journey> dataset = new List<Journey> {
+                new Journey {
                     Id = 12,
                     RowVersion = s_rowVersionV1,
                     Name = "Voyage Paris",
                     Description = "Découverte de la capitale",
                     CountryId = 3,
-                    CountryNameEn = "France",
-                    CountryNameFr = "France",
-                    CountryFlagCode = "fr",
+                    Country = france,
                     StartDate = new DateOnly(2026, 9, 1),
                     EndDate = new DateOnly(2026, 9, 5),
                     CurrencyId = 2,
-                    CurrencyCode = "EUR",
+                    Currency = eur,
                     Amount = 2500m,
                     Status = JourneyStatus.InProgress
+                },
+                new Journey {
+                    Id = 13,
+                    RowVersion = s_rowVersionV2,
+                    Name = "Voyage Paris Luxe",
+                    Description = "Séjour à Paris",
+                    CountryId = 3,
+                    Country = france,
+                    StartDate = new DateOnly(2026, 9, 2),
+                    EndDate = new DateOnly(2026, 9, 8),
+                    CurrencyId = 2,
+                    Currency = eur,
+                    Amount = 4000m,
+                    Status = JourneyStatus.InProgress
+                },
+                new Journey {
+                    Id = 14,
+                    RowVersion = s_rowVersionV3,
+                    Name = "Geneva Trip",
+                    Description = "Should be filtered out",
+                    CountryId = 4,
+                    Country = switzerland,
+                    StartDate = new DateOnly(2026, 9, 1),
+                    EndDate = new DateOnly(2026, 9, 5),
+                    CurrencyId = 2,
+                    Currency = eur,
+                    Amount = 2500m,
+                    Status = JourneyStatus.Planning
                 }
             };
 
-            m_repositoryMock
-                .Setup(repository => repository.SearchAsync(
-                    It.IsAny<JourneySearchFilter>(),
-                    It.IsAny<CancellationToken>()))
-                .Callback<JourneySearchFilter, CancellationToken>((filter, _) => capturedFilter = filter)
-                .ReturnsAsync(new PagedQueryResult<JourneyListProjection>(projections, 1, 1, false));
+            SetupQueryableSearch(dataset);
 
             JourneySearchRequestDto request = new JourneySearchRequestDto {
                 Keyword = "Paris",
@@ -733,57 +757,46 @@ namespace Ptp.Business.Tests.Services {
                 EndDateTo = new DateOnly(2026, 10, 10),
                 SortBy = "amount",
                 SortDirection = "DESC",
-                Page = 2,
+                Page = 1,
                 PageSize = 999
             };
 
             PagedResultDto<JourneyListItemDto> result = await m_service.SearchAsync(request, new CultureInfo("fr"));
 
-            Assert.That(capturedFilter, Is.Not.Null);
-            Assert.That(capturedFilter!.Keyword, Is.EqualTo("Paris"));
-            Assert.That(capturedFilter.Status, Is.EqualTo(JourneyStatus.InProgress));
-            Assert.That(capturedFilter.CountryId, Is.EqualTo(3));
-            Assert.That(capturedFilter.CurrencyId, Is.EqualTo(2));
-            Assert.That(capturedFilter.AmountFrom, Is.EqualTo(1000m));
-            Assert.That(capturedFilter.AmountTo, Is.EqualTo(5000m));
-            Assert.That(capturedFilter.StartDateFrom, Is.EqualTo(new DateOnly(2026, 8, 1)));
-            Assert.That(capturedFilter.StartDateTo, Is.EqualTo(new DateOnly(2026, 10, 1)));
-            Assert.That(capturedFilter.EndDateFrom, Is.EqualTo(new DateOnly(2026, 8, 5)));
-            Assert.That(capturedFilter.EndDateTo, Is.EqualTo(new DateOnly(2026, 10, 10)));
-            Assert.That(capturedFilter.SortBy, Is.EqualTo("amount"));
-            Assert.That(capturedFilter.IsDescending, Is.True);
-            Assert.That(capturedFilter.UseFrenchNames, Is.True);
-            Assert.That(capturedFilter.Page, Is.EqualTo(2));
-            Assert.That(capturedFilter.PageSize, Is.EqualTo(50));
-
-            Assert.That(result.Items.Count, Is.EqualTo(1));
-            Assert.That(result.Items[0].Status, Is.EqualTo("InProgress"));
-            Assert.That(result.Items[0].StatusLabel, Is.EqualTo("En cours"));
-            Assert.That(result.Items[0].RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
+            Assert.That(result.Page, Is.EqualTo(1));
+            Assert.That(result.PageSize, Is.EqualTo(50));
+            Assert.That(result.TotalCount, Is.EqualTo(2));
+            Assert.That(result.Items.Count, Is.EqualTo(2));
+            Assert.That(result.Items[0].Id, Is.EqualTo(13));
+            Assert.That(result.Items[1].Id, Is.EqualTo(12));
+            Assert.That(result.Items[1].Status, Is.EqualTo("InProgress"));
+            Assert.That(result.Items[1].StatusLabel, Is.EqualTo("En cours"));
+            Assert.That(result.Items[1].CurrencyCode, Is.EqualTo("EUR"));
+            Assert.That(result.Items[1].RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
         }
 
         [Test]
         public async Task SearchAsync_CalculatesTotalPagesAndLimitFlag() {
-            List<JourneyListProjection> items = new List<JourneyListProjection> {
-                new JourneyListProjection {
-                    Id = 1,
-                    RowVersion = s_rowVersionV1,
-                    Name = "Trip",
-                    Description = "Desc",
-                    CountryId = 1,
-                    CountryNameEn = "Vietnam",
-                    CountryNameFr = "Vietnam",
-                    CountryFlagCode = "vn",
-                    StartDate = new DateOnly(2026, 6, 1),
-                    Status = JourneyStatus.Planning
-                }
+            Journey item = new Journey {
+                Id = 1,
+                RowVersion = s_rowVersionV1,
+                Name = "Trip",
+                Description = "Desc",
+                CountryId = 1,
+                Country = new Country { Id = 1, Code = "VN", NameEn = "Vietnam", NameFr = "Vietnam", FlagCode = "vn" },
+                StartDate = new DateOnly(2026, 6, 1),
+                Status = JourneyStatus.Planning
             };
 
             m_repositoryMock
-                .Setup(repository => repository.SearchAsync(
-                    It.IsAny<JourneySearchFilter>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new PagedQueryResult<JourneyListProjection>(items, 350, 300, true));
+                .Setup(repository => repository.GetQueryable())
+                .Returns(new List<Journey> { item }.AsQueryable());
+            m_repositoryMock
+                .Setup(repository => repository.CountAsync(It.IsAny<IQueryable<Journey>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(350);
+            m_repositoryMock
+                .Setup(repository => repository.ToListAsync(It.IsAny<IQueryable<Journey>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<Journey> { item });
 
             PagedResultDto<JourneyListItemDto> result = await m_service.SearchAsync(
                 new JourneySearchRequestDto { Page = 1, PageSize = 5 },
@@ -812,9 +825,19 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Count, Is.EqualTo(4));
-            m_repositoryMock.Verify(
-                repo => repo.SearchAsync(It.IsAny<JourneySearchFilter>(), It.IsAny<CancellationToken>()),
-                Times.Never);
+            m_repositoryMock.Verify(repo => repo.GetQueryable(), Times.Never);
+        }
+
+        private void SetupQueryableSearch(List<Journey> dataset) {
+            m_repositoryMock
+                .Setup(repository => repository.GetQueryable())
+                .Returns(() => dataset.AsQueryable());
+            m_repositoryMock
+                .Setup(repository => repository.CountAsync(It.IsAny<IQueryable<Journey>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((IQueryable<Journey> query, CancellationToken _) => query.Count());
+            m_repositoryMock
+                .Setup(repository => repository.ToListAsync(It.IsAny<IQueryable<Journey>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((IQueryable<Journey> query, CancellationToken _) => query.ToList());
         }
 
         [Test]
@@ -826,7 +849,6 @@ namespace Ptp.Business.Tests.Services {
 
             await m_service.DeleteAsync(15, RowVersionHelper.Encode(s_rowVersionV1), new CultureInfo("en"));
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(
                     planningJourney,
@@ -834,8 +856,6 @@ namespace Ptp.Business.Tests.Services {
                 Times.Once);
             m_repositoryMock.Verify(repo => repo.Remove(planningJourney), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [TestCase(JourneyStatus.InProgress)]
@@ -857,8 +877,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex!.JourneyId, Is.EqualTo(16));
             Assert.That(ex.CurrentStatus, Is.EqualTo(status));
             m_repositoryMock.Verify(repo => repo.Remove(It.IsAny<Journey>()), Times.Never);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -888,7 +907,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.ThrowsAsync<ConcurrentUpdateException>(
                 async () => await m_service.DeleteAsync(11, encodedV2, new CultureInfo("en")));
 
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -899,7 +918,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "id"), Is.True);
             Assert.That(ex.FieldErrors.Any(error => error.Field == "rowVersion"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -923,7 +942,6 @@ namespace Ptp.Business.Tests.Services {
 
             await m_service.BulkDeleteAsync(request, new CultureInfo("en"));
 
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(journey1, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
                 Times.Once);
@@ -932,8 +950,6 @@ namespace Ptp.Business.Tests.Services {
                 Times.Once);
             m_repositoryMock.Verify(repo => repo.RemoveRange(foundJourneys), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [TestCase(JourneyStatus.InProgress)]
@@ -963,8 +979,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex!.JourneyId, Is.EqualTo(2));
             Assert.That(ex.CurrentStatus, Is.EqualTo(nonPlanningStatus));
             m_repositoryMock.Verify(repo => repo.RemoveRange(It.IsAny<IEnumerable<Journey>>()), Times.Never);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            m_unitOfWorkMock.Verify(uow => uow.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -1005,7 +1020,7 @@ namespace Ptp.Business.Tests.Services {
                 async () => await m_service.BulkDeleteAsync(staleRequest, new CultureInfo("en")));
 
             m_repositoryMock.Verify(repo => repo.RemoveRange(It.IsAny<IEnumerable<Journey>>()), Times.Never);
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -1029,7 +1044,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.ThrowsAsync<ConcurrentUpdateException>(
                 async () => await m_service.BulkDeleteAsync(request, new CultureInfo("en")));
 
-            m_unitOfWorkMock.Verify(uow => uow.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -1050,7 +1065,7 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Count, Is.EqualTo(2));
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Test]
@@ -1067,7 +1082,7 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "items[1].id"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
             m_repositoryMock.Verify(
                 repo => repo.GetByIdsAsync(It.IsAny<IReadOnlyCollection<long>>(), It.IsAny<CancellationToken>()),
                 Times.Never);
@@ -1102,7 +1117,7 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "items[1].id"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         private static CreateJourneyRequestDto CreateValidCreateRequest() {
@@ -1166,6 +1181,8 @@ namespace Ptp.Business.Tests.Services {
                 DurationDay = 5,
                 DurationNight = 4,
                 Status = status,
+                CreatedAt = new DateTime(2026, 6, 1, 10, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 6, 2, 12, 30, 0, DateTimeKind.Utc),
                 JourneyPlaces = new List<JourneyPlace>()
             };
         }
