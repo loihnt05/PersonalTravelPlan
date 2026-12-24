@@ -484,6 +484,8 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(enDetail.Places.Select(place => place.Name), Is.EqualTo(new string[] { "California", "New York" }));
             Assert.That(enDetail.PlaceIds, Is.EqualTo(new long[] { 1, 2 }));
             Assert.That(enDetail.CurrencyCode, Is.EqualTo("USD"));
+            Assert.That(enDetail.CreatedAt, Is.EqualTo(journey.CreatedAt));
+            Assert.That(enDetail.UpdatedAt, Is.EqualTo(journey.UpdatedAt));
 
             Assert.That(frDetail.CountryName, Is.EqualTo("États-Unis"));
             Assert.That(frDetail.StatusLabel, Is.EqualTo("En cours"));
@@ -1179,6 +1181,8 @@ namespace Ptp.Business.Tests.Services {
                 DurationDay = 5,
                 DurationNight = 4,
                 Status = status,
+                CreatedAt = new DateTime(2026, 6, 1, 10, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 6, 2, 12, 30, 0, DateTimeKind.Utc),
                 JourneyPlaces = new List<JourneyPlace>()
             };
         }
