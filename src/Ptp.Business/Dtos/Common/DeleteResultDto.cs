@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Ptp.Api.Models {
+namespace Ptp.Business.Dtos.Common {
     public sealed class DeleteResultDto {
         #region Properties
 

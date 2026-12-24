@@ -188,7 +188,7 @@ namespace Ptp.Business.Services {
             return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
         }
 
-        public async Task DeleteAsync(
+        public async Task<DeleteResultDto> DeleteAsync(
             long journeyId,
             string expectedRowVersion,
             CultureInfo culture,
@@ -223,9 +223,14 @@ namespace Ptp.Business.Services {
             } catch (DbUpdateConcurrencyException concurrencyException) {
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
             }
+
+            return new DeleteResultDto {
+                DeletedIds = new long[] { journeyId },
+                DeletedCount = 1
+            };
         }
 
-        public async Task BulkDeleteAsync(
+        public async Task<DeleteResultDto> BulkDeleteAsync(
             BulkDeleteJourneysRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
@@ -282,6 +287,12 @@ namespace Ptp.Business.Services {
                 long firstId = expectedVersionsById.Keys.First();
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, firstId, concurrencyException);
             }
+
+            List<long> deletedIds = expectedVersionsById.Keys.ToList();
+            return new DeleteResultDto {
+                DeletedIds = deletedIds,
+                DeletedCount = deletedIds.Count
+            };
         }
 
         private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
