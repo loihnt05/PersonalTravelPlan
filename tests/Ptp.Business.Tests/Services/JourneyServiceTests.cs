@@ -847,7 +847,13 @@ namespace Ptp.Business.Tests.Services {
                 .Setup(repository => repository.GetByIdWithDetailsAsync(15, false, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(planningJourney);
 
-            await m_service.DeleteAsync(15, RowVersionHelper.Encode(s_rowVersionV1), new CultureInfo("en"));
+            DeleteResultDto result = await m_service.DeleteAsync(
+                15,
+                RowVersionHelper.Encode(s_rowVersionV1),
+                new CultureInfo("en"));
+
+            Assert.That(result.DeletedIds, Is.EqualTo(new long[] { 15 }));
+            Assert.That(result.DeletedCount, Is.EqualTo(1));
 
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(
@@ -940,7 +946,10 @@ namespace Ptp.Business.Tests.Services {
                 }
             };
 
-            await m_service.BulkDeleteAsync(request, new CultureInfo("en"));
+            DeleteResultDto result = await m_service.BulkDeleteAsync(request, new CultureInfo("en"));
+
+            Assert.That(result.DeletedIds, Is.EqualTo(new long[] { 1, 2 }));
+            Assert.That(result.DeletedCount, Is.EqualTo(2));
 
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(journey1, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),

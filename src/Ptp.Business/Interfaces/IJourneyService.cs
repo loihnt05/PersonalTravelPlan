@@ -29,13 +29,13 @@ namespace Ptp.Business.Interfaces {
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 
-        Task DeleteAsync(
+        Task<DeleteResultDto> DeleteAsync(
             long journeyId,
             string expectedRowVersion,
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 
-        Task BulkDeleteAsync(
+        Task<DeleteResultDto> BulkDeleteAsync(
             BulkDeleteJourneysRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default);
