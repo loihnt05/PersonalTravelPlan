@@ -36,6 +36,11 @@ namespace Ptp.Common.Constants {
         public const string VALIDATION_INVALID_CHARACTERS = "Validation.InvalidCharacters";
 
         public const string ERROR_JOURNEY_NOT_FOUND = "Error.JourneyNotFound";
+        public const string ERROR_IMAGE_NOT_FOUND = "Error.ImageNotFound";
+        public const string ERROR_FILE_TYPE_INVALID = "Error.FileTypeInvalid";
+        public const string ERROR_FILE_SIZE_EXCEEDED = "Error.FileSizeExceeded";
+        public const string ERROR_FILE_EMPTY = "Error.FileEmpty";
+        public const string ERROR_TOO_MANY_FILES = "Error.TooManyFiles";
         public const string ERROR_CONCURRENT_UPDATE = "Error.ConcurrentUpdate";
         public const string ERROR_DELETION_NOT_ALLOWED = "Error.DeletionNotAllowed";
         public const string ERROR_BULK_DELETE_EMPTY = "Error.BulkDeleteEmpty";
@@ -51,6 +56,8 @@ namespace Ptp.Common.Constants {
         public const string RESPONSE_JOURNEY_UPDATED = "Response.JourneyUpdated";
         public const string RESPONSE_JOURNEY_DELETED = "Response.JourneyDeleted";
         public const string RESPONSE_JOURNEYS_BULK_DELETED = "Response.JourneysBulkDeleted";
+        public const string RESPONSE_IMAGES_UPLOADED = "Response.ImagesUploaded";
+        public const string RESPONSE_IMAGE_DELETED = "Response.ImageDeleted";
 
         #endregion Fields
     }

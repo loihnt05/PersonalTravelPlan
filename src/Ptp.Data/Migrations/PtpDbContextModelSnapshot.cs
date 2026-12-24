@@ -217,6 +217,69 @@ namespace Ptp.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ptp.Data.Entities.JourneyImage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("JourneyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique();
+
+                    b.HasIndex("JourneyId", "DisplayOrder");
+
+                    b.ToTable("JourneyImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_JourneyImages_DisplayOrder", "DisplayOrder >= 0");
+
+                            t.HasCheckConstraint("CK_JourneyImages_FileSize", "FileSize > 0");
+                        });
+                });
+
             modelBuilder.Entity("Ptp.Data.Entities.JourneyPlace", b =>
                 {
                     b.Property<long>("JourneyId")
@@ -294,6 +357,17 @@ namespace Ptp.Data.Migrations
                     b.Navigation("Currency");
                 });
 
+            modelBuilder.Entity("Ptp.Data.Entities.JourneyImage", b =>
+                {
+                    b.HasOne("Ptp.Data.Entities.Journey", "Journey")
+                        .WithMany("Images")
+                        .HasForeignKey("JourneyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Journey");
+                });
+
             modelBuilder.Entity("Ptp.Data.Entities.JourneyPlace", b =>
                 {
                     b.HasOne("Ptp.Data.Entities.Journey", "Journey")
@@ -338,6 +412,8 @@ namespace Ptp.Data.Migrations
 
             modelBuilder.Entity("Ptp.Data.Entities.Journey", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("JourneyPlaces");
                 });
 

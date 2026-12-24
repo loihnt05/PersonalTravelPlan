@@ -9,11 +9,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Ptp.Api.Helpers;
 using Ptp.Api.Models;
 using Ptp.Business.Interfaces;
 using Ptp.Business.Mapping;
 using Ptp.Business.Options;
 using Ptp.Business.Services;
+using Ptp.Business.Storage;
 using Ptp.Business.Validators;
 using Ptp.Common.Constants;
 using Ptp.Common.Exceptions;
@@ -44,16 +46,20 @@ namespace Ptp.Api.Extensions {
             });
 
             services.Configure<SearchOptions>(configuration.GetSection(SearchOptions.SECTION_NAME));
+            services.Configure<FileUploadOptions>(configuration.GetSection(FileUploadOptions.SECTION_NAME));
 
             services.AddAutoMapper(typeof(JourneyMappingProfile).Assembly);
 
             services.AddSingleton<IMessageLocalizer, ResourceMessageLocalizer>();
+            services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+            services.AddSingleton<IMultipartFormReader, MultipartFormReader>();
 
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IReferenceDataRepository, ReferenceDataRepository>();
             services.AddScoped<IJourneyRepository, JourneyRepository>();
 
             services.AddScoped<IJourneyValidator, JourneyValidator>();
+            services.AddScoped<IImageFileValidator, ImageFileValidator>();
 
             services.AddScoped<IReferenceDataService, ReferenceDataService>();
             services.AddScoped<IJourneyService, JourneyService>();

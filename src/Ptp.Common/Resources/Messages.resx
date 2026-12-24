@@ -105,6 +105,21 @@
   <data name="Error.JourneyNotFound" xml:space="preserve">
     <value>The requested journey no longer exists.</value>
   </data>
+  <data name="Error.ImageNotFound" xml:space="preserve">
+    <value>The requested image was not found.</value>
+  </data>
+  <data name="Error.FileTypeInvalid" xml:space="preserve">
+    <value>Unsupported file type for "{0}". Supported image types: {1}.</value>
+  </data>
+  <data name="Error.FileSizeExceeded" xml:space="preserve">
+    <value>File "{0}" exceeds the maximum allowed size of {1} MB.</value>
+  </data>
+  <data name="Error.FileEmpty" xml:space="preserve">
+    <value>Uploaded file "{0}" is empty.</value>
+  </data>
+  <data name="Error.TooManyFiles" xml:space="preserve">
+    <value>You can upload at most {0} images in a single request.</value>
+  </data>
   <data name="Error.ConcurrentUpdate" xml:space="preserve">
     <value>This journey was modified by another user. Please refresh and try again.</value>
   </data>
@@ -146,5 +161,11 @@
   </data>
   <data name="Response.JourneysBulkDeleted" xml:space="preserve">
     <value>Selected journeys deleted successfully.</value>
+  </data>
+  <data name="Response.ImagesUploaded" xml:space="preserve">
+    <value>Images uploaded successfully.</value>
+  </data>
+  <data name="Response.ImageDeleted" xml:space="preserve">
+    <value>Image deleted successfully.</value>
   </data>
 </root>

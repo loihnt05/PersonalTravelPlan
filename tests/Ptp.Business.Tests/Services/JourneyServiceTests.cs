@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
 using Ptp.Business.Dtos.Common;
+using Ptp.Business.Dtos.Images;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
 using Ptp.Business.Mapping;
@@ -34,13 +36,18 @@ namespace Ptp.Business.Tests.Services {
         private static readonly byte[] s_rowVersionV1 = new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 };
         private static readonly byte[] s_rowVersionV2 = new byte[] { 0, 0, 0, 0, 0, 0, 0, 2 };
         private static readonly byte[] s_rowVersionV3 = new byte[] { 0, 0, 0, 0, 0, 0, 0, 3 };
+        private static readonly byte[] s_validPngBytes = new byte[] {
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00
+        };
 
         private Mock<IJourneyRepository> m_repositoryMock = null!;
         private Mock<IReferenceDataRepository> m_referenceDataRepositoryMock = null!;
         private Mock<IUnitOfWork> m_unitOfWorkMock = null!;
+        private Mock<IFileStorageService> m_fileStorageMock = null!;
         private IMessageLocalizer m_localizer = null!;
         private IMapper m_mapper = null!;
         private IJourneyValidator m_validator = null!;
+        private IImageFileValidator m_imageFileValidator = null!;
         private JourneyService m_service = null!;
 
         #endregion Fields
@@ -52,6 +59,7 @@ namespace Ptp.Business.Tests.Services {
             m_repositoryMock = new Mock<IJourneyRepository>();
             m_referenceDataRepositoryMock = new Mock<IReferenceDataRepository>();
             m_unitOfWorkMock = new Mock<IUnitOfWork>();
+            m_fileStorageMock = new Mock<IFileStorageService>();
             m_localizer = new ResourceMessageLocalizer();
 
             m_referenceDataRepositoryMock
@@ -68,6 +76,20 @@ namespace Ptp.Business.Tests.Services {
                 .ReturnsAsync((long _, IReadOnlyCollection<long> placeIds, CancellationToken _) => placeIds.Count);
 
             m_validator = new JourneyValidator(m_referenceDataRepositoryMock.Object, m_localizer);
+            IOptions<FileUploadOptions> uploadOptions = Microsoft.Extensions.Options.Options.Create(
+                new FileUploadOptions());
+            m_imageFileValidator = new ImageFileValidator(uploadOptions, m_localizer);
+
+            int storedSequence = 0;
+            m_fileStorageMock
+                .Setup(storage => storage.SaveAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<byte[]>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string fileName, byte[] _, CancellationToken _) => {
+                    storedSequence++;
+                    return $"stored_{storedSequence}{Path.GetExtension(fileName).ToLowerInvariant()}";
+                });
 
             MapperConfiguration mapperConfig = new MapperConfiguration(cfg => {
                 cfg.AddProfile<ReferenceDataMappingProfile>();
@@ -85,6 +107,8 @@ namespace Ptp.Business.Tests.Services {
                 m_repositoryMock.Object,
                 m_unitOfWorkMock.Object,
                 m_validator,
+                m_imageFileValidator,
+                m_fileStorageMock.Object,
                 m_localizer,
                 m_mapper,
                 searchOptions,
@@ -1100,6 +1124,8 @@ namespace Ptp.Business.Tests.Services {
                 m_repositoryMock.Object,
                 m_unitOfWorkMock.Object,
                 passthroughValidator.Object,
+                m_imageFileValidator,
+                m_fileStorageMock.Object,
                 m_localizer,
                 m_mapper,
                 searchOptions,
@@ -1118,6 +1144,243 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "items[1].id"), Is.True);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public async Task CreateAsync_US03_WhenImagesProvided_SavesFilesAssignsOrderAndMapsUrls() {
+            CreateJourneyRequestDto request = CreateValidCreateRequest();
+            List<UploadedFileData> images = new List<UploadedFileData> {
+                new UploadedFileData {
+                    OriginalFileName = "beach.png",
+                    ContentType = "image/png",
+                    Content = s_validPngBytes
+                },
+                new UploadedFileData {
+                    OriginalFileName = "sunset.png",
+                    ContentType = "image/png",
+                    Content = s_validPngBytes
+                }
+            };
+
+            Journey? addedJourney = null;
+            m_repositoryMock
+                .Setup(repository => repository.AddAsync(It.IsAny<Journey>(), It.IsAny<CancellationToken>()))
+                .Callback<Journey, CancellationToken>((journey, _) => {
+                    journey.Id = 88;
+                    long nextImageId = 100;
+                    foreach (JourneyImage img in journey.Images) {
+                        img.Id = nextImageId++;
+                    }
+
+                    addedJourney = journey;
+                })
+                .Returns(Task.CompletedTask);
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(88, true, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => addedJourney);
+
+            JourneyDetailDto result = await m_service.CreateAsync(request, images, new CultureInfo("en"));
+
+            Assert.That(result.Images.Count, Is.EqualTo(2));
+            Assert.That(result.Images[0].OriginalFileName, Is.EqualTo("beach.png"));
+            Assert.That(result.Images[0].DisplayOrder, Is.EqualTo(0));
+            Assert.That(result.Images[0].Url, Is.EqualTo("/api/journeys/images/100"));
+            Assert.That(result.Images[1].OriginalFileName, Is.EqualTo("sunset.png"));
+            Assert.That(result.Images[1].DisplayOrder, Is.EqualTo(1));
+            Assert.That(result.Images[1].Url, Is.EqualTo("/api/journeys/images/101"));
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void CreateAsync_US03_WhenCommitFails_CleansUpNewlySavedFiles() {
+            CreateJourneyRequestDto request = CreateValidCreateRequest();
+            List<UploadedFileData> images = new List<UploadedFileData> {
+                new UploadedFileData {
+                    OriginalFileName = "beach.png",
+                    ContentType = "image/png",
+                    Content = s_validPngBytes
+                }
+            };
+
+            m_unitOfWorkMock
+                .Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("DB commit failed"));
+
+            Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await m_service.CreateAsync(request, images, new CultureInfo("en")));
+
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists("stored_1.png"), Times.Once);
+        }
+
+        [Test]
+        public async Task SearchAsync_US03_BR022_MapsFirstImageAsThumbnailAndNullWhenNoImages() {
+            Journey withImages = CreateJourneyEntity(1, JourneyStatus.Planning, s_rowVersionV1);
+            withImages.Images = new List<JourneyImage> {
+                new JourneyImage { Id = 20, DisplayOrder = 1, StoredFileName = "second.png" },
+                new JourneyImage { Id = 10, DisplayOrder = 0, StoredFileName = "first.png" }
+            };
+
+            Journey withoutImages = CreateJourneyEntity(2, JourneyStatus.Planning, s_rowVersionV2);
+            withoutImages.StartDate = new DateOnly(2026, 8, 1);
+
+            SetupQueryableSearch(new List<Journey> { withImages, withoutImages });
+
+            PagedResultDto<JourneyListItemDto> result = await m_service.SearchAsync(
+                new JourneySearchRequestDto(),
+                new CultureInfo("en"));
+
+            Assert.That(result.Items[0].ThumbnailImageId, Is.EqualTo(10));
+            Assert.That(result.Items[0].ThumbnailUrl, Is.EqualTo("/api/journeys/images/10"));
+            Assert.That(result.Items[1].ThumbnailImageId, Is.Null);
+            Assert.That(result.Items[1].ThumbnailUrl, Is.Null);
+        }
+
+        [Test]
+        public async Task UpdateAsync_US03_DeletesRequestedImagesReindexesAppendsNewAndCleansUpAfterCommit() {
+            Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV1);
+            JourneyImage firstImage = new JourneyImage {
+                Id = 10,
+                JourneyId = 5,
+                OriginalFileName = "first.png",
+                StoredFileName = "old_first.png",
+                ContentType = "image/png",
+                FileSize = 100,
+                DisplayOrder = 0
+            };
+            JourneyImage secondImage = new JourneyImage {
+                Id = 11,
+                JourneyId = 5,
+                OriginalFileName = "second.png",
+                StoredFileName = "old_second.png",
+                ContentType = "image/png",
+                FileSize = 100,
+                DisplayOrder = 1
+            };
+            tracked.Images = new List<JourneyImage> { firstImage, secondImage };
+
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(5, false, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(tracked);
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(5, true, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(tracked);
+
+            UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
+            request.DeletedImageIds = new List<long> { 10 };
+            List<UploadedFileData> newImages = new List<UploadedFileData> {
+                new UploadedFileData {
+                    OriginalFileName = "third.png",
+                    ContentType = "image/png",
+                    Content = s_validPngBytes
+                }
+            };
+
+            JourneyDetailDto result = await m_service.UpdateAsync(5, request, newImages, new CultureInfo("en"));
+
+            m_repositoryMock.Verify(repo => repo.RemoveImage(firstImage), Times.Once);
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists("old_first.png"), Times.Once);
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists("old_second.png"), Times.Never);
+
+            Assert.That(tracked.Images.Count, Is.EqualTo(2));
+            Assert.That(secondImage.DisplayOrder, Is.EqualTo(0));
+            Assert.That(tracked.Images.Last().DisplayOrder, Is.EqualTo(1));
+            Assert.That(result.Images.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task DeleteAndBulkDelete_US03_RemovesStoredFilesAfterCommit() {
+            Journey journey = CreateJourneyEntity(15, JourneyStatus.Planning, s_rowVersionV1);
+            journey.Images = new List<JourneyImage> {
+                new JourneyImage { Id = 1, StoredFileName = "single_img.png", DisplayOrder = 0 }
+            };
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(15, false, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(journey);
+
+            await m_service.DeleteAsync(15, RowVersionHelper.Encode(s_rowVersionV1), new CultureInfo("en"));
+
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists("single_img.png"), Times.Once);
+
+            Journey bulkJourney = CreateJourneyEntity(21, JourneyStatus.Planning, s_rowVersionV2);
+            bulkJourney.Images = new List<JourneyImage> {
+                new JourneyImage { Id = 2, StoredFileName = "bulk_img.png", DisplayOrder = 0 }
+            };
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdsAsync(
+                    It.IsAny<IReadOnlyCollection<long>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<Journey> { bulkJourney });
+
+            await m_service.BulkDeleteAsync(
+                new BulkDeleteJourneysRequestDto {
+                    Items = new List<DeleteJourneyItemDto> {
+                        new DeleteJourneyItemDto { Id = 21, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    }
+                },
+                new CultureInfo("en"));
+
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists("bulk_img.png"), Times.Once);
+        }
+
+        [Test]
+        public async Task UploadDeleteAndGetImageContent_US03_ManagesStandaloneImageLifecycle() {
+            Journey tracked = CreateJourneyEntity(30, JourneyStatus.Planning, s_rowVersionV1);
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(30, false, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(tracked);
+            m_repositoryMock
+                .Setup(repository => repository.GetByIdWithDetailsAsync(30, true, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(tracked);
+
+            List<UploadedFileData> upload = new List<UploadedFileData> {
+                new UploadedFileData {
+                    OriginalFileName = "mountain.png",
+                    ContentType = "image/png",
+                    Content = s_validPngBytes
+                }
+            };
+
+            JourneyDetailDto uploadedResult = await m_service.UploadImagesAsync(
+                30,
+                RowVersionHelper.Encode(s_rowVersionV1),
+                upload,
+                new CultureInfo("en"));
+
+            Assert.That(uploadedResult.Images.Count, Is.EqualTo(1));
+            JourneyImage savedImage = tracked.Images.First();
+            savedImage.Id = 55;
+
+            m_repositoryMock
+                .Setup(repository => repository.GetImageByIdAsync(55, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(savedImage);
+            m_fileStorageMock
+                .Setup(storage => storage.OpenRead(savedImage.StoredFileName))
+                .Returns(new MemoryStream(s_validPngBytes));
+
+            ImageFileResultDto contentResult = await m_service.GetImageContentAsync(55);
+            using (contentResult.Content) {
+                Assert.That(contentResult.ContentType, Is.EqualTo("image/png"));
+                Assert.That(contentResult.OriginalFileName, Is.EqualTo("mountain.png"));
+            }
+
+            JourneyDetailDto afterDelete = await m_service.DeleteImageAsync(
+                30,
+                55,
+                RowVersionHelper.Encode(s_rowVersionV1),
+                new CultureInfo("en"));
+
+            Assert.That(afterDelete.Images.Count, Is.EqualTo(0));
+            m_fileStorageMock.Verify(storage => storage.DeleteIfExists(savedImage.StoredFileName), Times.Once);
+
+            Assert.ThrowsAsync<ImageNotFoundException>(
+                async () => await m_service.DeleteImageAsync(
+                    30,
+                    999,
+                    RowVersionHelper.Encode(s_rowVersionV1),
+                    new CultureInfo("en")));
+
+            Assert.ThrowsAsync<ImageNotFoundException>(
+                async () => await m_service.GetImageContentAsync(999));
         }
 
         private static CreateJourneyRequestDto CreateValidCreateRequest() {

@@ -63,7 +63,8 @@ namespace Ptp.Api.Middleware {
                     validationException.FieldErrors,
                     traceId);
                 LogBusinessWarning(validationException, traceId);
-            } else if (exception is JourneyNotFoundException notFoundException) {
+            } else if (exception is JourneyNotFoundException || exception is ImageNotFoundException) {
+                BusinessException notFoundException = (BusinessException)exception;
                 statusCode = HttpStatusCode.NotFound;
                 responseEnvelope = CreateBusinessFailure(statusCode, notFoundException, culture, traceId);
                 LogBusinessWarning(notFoundException, traceId);

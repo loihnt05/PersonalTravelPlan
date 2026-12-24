@@ -47,6 +47,12 @@ namespace Ptp.Data.Context {
             }
         }
 
+        public DbSet<JourneyImage> JourneyImages {
+            get {
+                return Set<JourneyImage>();
+            }
+        }
+
         #endregion Properties
 
         #region Methods

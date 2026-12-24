@@ -84,6 +84,16 @@ namespace Ptp.Business.Dtos.Journeys {
             set;
         }
 
+        public long? ThumbnailImageId {
+            get;
+            set;
+        }
+
+        public string? ThumbnailUrl {
+            get;
+            set;
+        }
+
         #endregion Properties
     }
 }

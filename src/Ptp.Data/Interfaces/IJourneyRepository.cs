@@ -29,6 +29,10 @@ namespace Ptp.Data.Interfaces {
 
         void MarkModified(Journey journey);
 
+        Task<JourneyImage?> GetImageByIdAsync(long imageId, CancellationToken cancellationToken = default);
+
+        void RemoveImage(JourneyImage image);
+
         void Remove(Journey journey);
 
         void RemoveRange(IEnumerable<Journey> journeys);

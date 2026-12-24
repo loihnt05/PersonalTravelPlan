@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AutoMapper;
+using Ptp.Business.Dtos.Images;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Dtos.Reference;
 using Ptp.Common.Helpers;
@@ -9,6 +10,12 @@ using Ptp.Data.Entities;
 
 namespace Ptp.Business.Mapping {
     public sealed class JourneyMappingProfile : Profile {
+        #region Fields
+
+        private const string IMAGE_URL_PREFIX = "/api/journeys/images/";
+
+        #endregion Fields
+
         #region Constructors
 
         public JourneyMappingProfile() {
@@ -29,6 +36,7 @@ namespace Ptp.Business.Mapping {
                 .ForMember(destination => destination.Country, options => options.Ignore())
                 .ForMember(destination => destination.Currency, options => options.Ignore())
                 .ForMember(destination => destination.JourneyPlaces, options => options.Ignore())
+                .ForMember(destination => destination.Images, options => options.Ignore())
                 .ForMember(destination => destination.Name, options => options.MapFrom(source => source.Name!.Trim()))
                 .ForMember(
                     destination => destination.Description,
@@ -51,6 +59,7 @@ namespace Ptp.Business.Mapping {
                 .ForMember(destination => destination.Country, options => options.Ignore())
                 .ForMember(destination => destination.Currency, options => options.Ignore())
                 .ForMember(destination => destination.JourneyPlaces, options => options.Ignore())
+                .ForMember(destination => destination.Images, options => options.Ignore())
                 .ForMember(destination => destination.Name, options => options.MapFrom(source => source.Name!.Trim()))
                 .ForMember(
                     destination => destination.Description,
@@ -67,6 +76,11 @@ namespace Ptp.Business.Mapping {
         }
 
         private void ConfigureEntityToResponseMaps() {
+            CreateMap<JourneyImage, JourneyImageDto>()
+                .ForMember(
+                    destination => destination.Url,
+                    options => options.MapFrom(source => BuildImageUrl(source.Id)));
+
             CreateMap<Journey, JourneyListItemDto>()
                 .ForMember(
                     destination => destination.RowVersion,
@@ -86,7 +100,13 @@ namespace Ptp.Business.Mapping {
                 .ForMember(
                     destination => destination.StatusLabel,
                     options => options.MapFrom((source, _, _, context) =>
-                        MappingContextHelper.GetStatusLabel(context, source.Status)));
+                        MappingContextHelper.GetStatusLabel(context, source.Status)))
+                .ForMember(
+                    destination => destination.ThumbnailImageId,
+                    options => options.MapFrom(source => ResolveThumbnailImageId(source)))
+                .ForMember(
+                    destination => destination.ThumbnailUrl,
+                    options => options.MapFrom(source => ResolveThumbnailUrl(source)));
 
             CreateMap<Journey, JourneyDetailDto>()
                 .ForMember(
@@ -107,6 +127,9 @@ namespace Ptp.Business.Mapping {
                 .ForMember(
                     destination => destination.PlaceIds,
                     options => options.MapFrom((source, _, _, context) => ResolvePlaceIds(source, context)))
+                .ForMember(
+                    destination => destination.Images,
+                    options => options.MapFrom((source, _, _, context) => ResolveImages(source, context)))
                 .ForMember(
                     destination => destination.Status,
                     options => options.MapFrom(source => source.Status.ToString()))
@@ -168,6 +191,40 @@ namespace Ptp.Business.Mapping {
                 .Distinct()
                 .OrderBy(placeId => placeId)
                 .ToList();
+        }
+
+        private static string BuildImageUrl(long imageId) {
+            return IMAGE_URL_PREFIX + imageId;
+        }
+
+        private static long? ResolveThumbnailImageId(Journey journey) {
+            if (journey.Images == null || journey.Images.Count == 0) {
+                return null;
+            }
+
+            return journey.Images
+                .OrderBy(image => image.DisplayOrder)
+                .ThenBy(image => image.Id)
+                .Select(image => (long?)image.Id)
+                .FirstOrDefault();
+        }
+
+        private static string? ResolveThumbnailUrl(Journey journey) {
+            long? thumbnailId = ResolveThumbnailImageId(journey);
+            return thumbnailId.HasValue ? BuildImageUrl(thumbnailId.Value) : null;
+        }
+
+        private static List<JourneyImageDto> ResolveImages(Journey journey, ResolutionContext context) {
+            if (journey.Images == null || journey.Images.Count == 0) {
+                return new List<JourneyImageDto>();
+            }
+
+            List<JourneyImage> orderedImages = journey.Images
+                .OrderBy(image => image.DisplayOrder)
+                .ThenBy(image => image.Id)
+                .ToList();
+
+            return context.Mapper.Map<List<JourneyImageDto>>(orderedImages);
         }
 
         #endregion Methods

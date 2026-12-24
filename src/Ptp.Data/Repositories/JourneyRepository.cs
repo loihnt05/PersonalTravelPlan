@@ -30,7 +30,11 @@ namespace Ptp.Data.Repositories {
             return m_dbContext.Journeys
                 .AsNoTracking()
                 .Include(journey => journey.Country)
-                .Include(journey => journey.Currency);
+                .Include(journey => journey.Currency)
+                .Include(journey => journey.Images
+                    .OrderBy(image => image.DisplayOrder)
+                    .ThenBy(image => image.Id)
+                    .Take(1));
         }
 
         public Task<int> CountAsync(IQueryable<Journey> query, CancellationToken cancellationToken = default) {
@@ -53,6 +57,7 @@ namespace Ptp.Data.Repositories {
                 .Include(journey => journey.Currency)
                 .Include(journey => journey.JourneyPlaces)
                     .ThenInclude(journeyPlace => journeyPlace.Place)
+                .Include(journey => journey.Images)
                 .AsSplitQuery();
 
             if (asNoTracking) {
@@ -71,6 +76,7 @@ namespace Ptp.Data.Repositories {
             }
 
             List<Journey> journeys = await m_dbContext.Journeys
+                .Include(journey => journey.Images)
                 .Where(journey => journeyIds!.Contains(journey.Id))
                 .ToListAsync(cancellationToken);
 
@@ -87,6 +93,16 @@ namespace Ptp.Data.Repositories {
 
         public void MarkModified(Journey journey) {
             m_dbContext.Entry(journey).Property(entity => entity.Name).IsModified = true;
+        }
+
+        public Task<JourneyImage?> GetImageByIdAsync(long imageId, CancellationToken cancellationToken = default) {
+            return m_dbContext.JourneyImages
+                .AsNoTracking()
+                .FirstOrDefaultAsync(image => image.Id == imageId, cancellationToken);
+        }
+
+        public void RemoveImage(JourneyImage image) {
+            m_dbContext.JourneyImages.Remove(image);
         }
 
         public void Remove(Journey journey) {
