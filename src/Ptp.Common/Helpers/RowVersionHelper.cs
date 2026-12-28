@@ -49,14 +49,6 @@ namespace Ptp.Common.Helpers {
             return rowVersion;
         }
 
-        public static bool AreEqual(byte[]? left, byte[]? right) {
-            if (left == null || right == null) {
-                return false;
-            }
-
-            return left.AsSpan().SequenceEqual(right);
-        }
-
         #endregion Methods
     }
 }

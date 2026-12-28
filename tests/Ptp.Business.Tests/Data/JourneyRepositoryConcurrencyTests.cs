@@ -1,0 +1,90 @@
+using System;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
+using NUnit.Framework;
+using Ptp.Common.Enums;
+using Ptp.Data.Context;
+using Ptp.Data.Entities;
+using Ptp.Data.Repositories;
+
+namespace Ptp.Business.Tests.Data {
+    [TestFixture]
+    public sealed class JourneyRepositoryConcurrencyTests {
+        #region Fields
+
+        private static readonly byte[] s_rowVersionV1 = new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 };
+        private static readonly byte[] s_rowVersionV2 = new byte[] { 0, 0, 0, 0, 0, 0, 0, 2 };
+
+        #endregion Fields
+
+        #region Methods
+
+        [Test]
+        public void RowVersionMetadata_ConfiguredWithIsRowVersion_EnablesConcurrencyTokenAndIgnoresSaveWrites() {
+            using PtpDbContext dbContext = CreateDbContext();
+
+            IEntityType? entityType = dbContext.Model.FindEntityType(typeof(Journey));
+            IProperty? rowVersionProperty = entityType?.FindProperty(nameof(Journey.RowVersion));
+
+            Assert.That(rowVersionProperty, Is.Not.Null);
+            Assert.That(rowVersionProperty!.IsConcurrencyToken, Is.True);
+            Assert.That(rowVersionProperty.ValueGenerated, Is.EqualTo(ValueGenerated.OnAddOrUpdate));
+            Assert.That(rowVersionProperty.GetAfterSaveBehavior(), Is.EqualTo(PropertySaveBehavior.Ignore));
+        }
+
+        [Test]
+        public void SetOriginalRowVersion_OverridesOriginalValueForOptimisticConcurrency() {
+            using PtpDbContext dbContext = CreateDbContext();
+            JourneyRepository repository = new JourneyRepository(dbContext);
+            Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV2);
+
+            repository.SetOriginalRowVersion(journey, s_rowVersionV1);
+
+            PropertyEntry<Journey, byte[]> property = dbContext.Entry(journey).Property(entity => entity.RowVersion);
+            Assert.That(property.OriginalValue, Is.EqualTo(s_rowVersionV1));
+            Assert.That(property.CurrentValue, Is.EqualTo(s_rowVersionV2));
+        }
+
+        [Test]
+        public void MarkModified_MarksUpdatedAtInsteadOfNameAndTransitionsStateToModified() {
+            using PtpDbContext dbContext = CreateDbContext();
+            JourneyRepository repository = new JourneyRepository(dbContext);
+            Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV1);
+
+            repository.MarkModified(journey);
+
+            EntityEntry<Journey> entry = dbContext.Entry(journey);
+            Assert.That(entry.State, Is.EqualTo(EntityState.Modified));
+            Assert.That(entry.Property(entity => entity.UpdatedAt).IsModified, Is.True);
+            Assert.That(entry.Property(entity => entity.Name).IsModified, Is.False);
+        }
+
+        private static PtpDbContext CreateDbContext() {
+            DbContextOptions<PtpDbContext> options = new DbContextOptionsBuilder<PtpDbContext>()
+                .UseSqlServer("Server=(localdb)\\mssqllocaldb;Database=PtpConcurrencyUnitTest;")
+                .Options;
+
+            return new PtpDbContext(options);
+        }
+
+        private static Journey CreateTrackedJourney(PtpDbContext dbContext, byte[] rowVersion) {
+            Journey journey = new Journey {
+                Id = 1,
+                Name = "Trip to Tokyo",
+                Description = "Spring visit",
+                CountryId = 1,
+                StartDate = new DateOnly(2026, 4, 1),
+                Status = JourneyStatus.Planning,
+                RowVersion = rowVersion,
+                CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            };
+
+            dbContext.Attach(journey);
+            return journey;
+        }
+
+        #endregion Methods
+    }
+}
