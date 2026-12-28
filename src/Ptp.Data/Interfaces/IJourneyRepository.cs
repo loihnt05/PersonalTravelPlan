@@ -30,6 +30,8 @@ namespace Ptp.Data.Interfaces {
 
         void Remove(Journey journey, byte[] expectedRowVersion);
 
+        void RemoveRange(IEnumerable<Journey> journeys, IReadOnlyDictionary<long, byte[]> expectedRowVersions);
+
         #endregion Methods
     }
 }

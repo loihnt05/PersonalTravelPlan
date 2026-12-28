@@ -865,10 +865,12 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(result.DeletedCount, Is.EqualTo(2));
 
             m_repositoryMock.Verify(
-                repo => repo.Remove(journey1, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
-                Times.Once);
-            m_repositoryMock.Verify(
-                repo => repo.Remove(journey2, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV2))),
+                repo => repo.RemoveRange(
+                    foundJourneys,
+                    It.Is<IReadOnlyDictionary<long, byte[]>>(versions =>
+                        versions.Count == 2
+                        && versions[1].SequenceEqual(s_rowVersionV1)
+                        && versions[2].SequenceEqual(s_rowVersionV2))),
                 Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
@@ -899,7 +901,11 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.JourneyId, Is.EqualTo(2));
             Assert.That(ex.CurrentStatus, Is.EqualTo(nonPlanningStatus));
-            m_repositoryMock.Verify(repo => repo.Remove(It.IsAny<Journey>(), It.IsAny<byte[]>()), Times.Never);
+            m_repositoryMock.Verify(
+                repo => repo.RemoveRange(
+                    It.IsAny<IEnumerable<Journey>>(),
+                    It.IsAny<IReadOnlyDictionary<long, byte[]>>()),
+                Times.Never);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
@@ -924,7 +930,11 @@ namespace Ptp.Business.Tests.Services {
 
             Assert.That(notFoundEx, Is.Not.Null);
             Assert.That(notFoundEx!.JourneyId, Is.EqualTo(99));
-            m_repositoryMock.Verify(repo => repo.Remove(It.IsAny<Journey>(), It.IsAny<byte[]>()), Times.Never);
+            m_repositoryMock.Verify(
+                repo => repo.RemoveRange(
+                    It.IsAny<IEnumerable<Journey>>(),
+                    It.IsAny<IReadOnlyDictionary<long, byte[]>>()),
+                Times.Never);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
@@ -968,12 +978,12 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.EntityId, Is.EqualTo(2));
             m_repositoryMock.Verify(
-                repo => repo.Remove(journey1, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
-                Times.Once);
-            m_repositoryMock.Verify(
-                repo => repo.Remove(
-                    staleJourney2,
-                    It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV2))),
+                repo => repo.RemoveRange(
+                    foundJourneys,
+                    It.Is<IReadOnlyDictionary<long, byte[]>>(versions =>
+                        versions.Count == 2
+                        && versions[1].SequenceEqual(s_rowVersionV1)
+                        && versions[2].SequenceEqual(s_rowVersionV2))),
                 Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }

@@ -94,6 +94,15 @@ namespace Ptp.Data.Repositories {
             m_dbContext.Journeys.Remove(journey);
         }
 
+        public void RemoveRange(IEnumerable<Journey> journeys, IReadOnlyDictionary<long, byte[]> expectedRowVersions) {
+            foreach (Journey journey in journeys) {
+                m_dbContext.Entry(journey).Property(entity => entity.RowVersion).OriginalValue =
+                    expectedRowVersions[journey.Id];
+            }
+
+            m_dbContext.Journeys.RemoveRange(journeys);
+        }
+
         #endregion Methods
     }
 }

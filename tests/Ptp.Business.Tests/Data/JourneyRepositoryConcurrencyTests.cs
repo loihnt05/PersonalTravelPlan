@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -60,6 +61,28 @@ namespace Ptp.Business.Tests.Data {
         }
 
         [Test]
+        public void RemoveRange_OverridesOriginalRowVersionsAndMarksAllEntitiesDeleted() {
+            using PtpDbContext dbContext = CreateDbContext();
+            JourneyRepository repository = new JourneyRepository(dbContext);
+            Journey journey1 = CreateTrackedJourney(dbContext, s_rowVersionV2, 1);
+            Journey journey2 = CreateTrackedJourney(dbContext, s_rowVersionV2, 2);
+
+            Dictionary<long, byte[]> expectedVersions = new Dictionary<long, byte[]> {
+                [1] = s_rowVersionV1,
+                [2] = s_rowVersionV2
+            };
+
+            repository.RemoveRange(new Journey[] { journey1, journey2 }, expectedVersions);
+
+            EntityEntry<Journey> entry1 = dbContext.Entry(journey1);
+            EntityEntry<Journey> entry2 = dbContext.Entry(journey2);
+            Assert.That(entry1.State, Is.EqualTo(EntityState.Deleted));
+            Assert.That(entry1.Property(entity => entity.RowVersion).OriginalValue, Is.EqualTo(s_rowVersionV1));
+            Assert.That(entry2.State, Is.EqualTo(EntityState.Deleted));
+            Assert.That(entry2.Property(entity => entity.RowVersion).OriginalValue, Is.EqualTo(s_rowVersionV2));
+        }
+
+        [Test]
         public void ApplyAuditTimestamps_WhenJourneyPlaceAddedOrRemoved_MarksParentJourneyUpdatedAtModified() {
             using PtpDbContext dbContext = CreateDbContext();
             Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV1);
@@ -99,9 +122,9 @@ namespace Ptp.Business.Tests.Data {
             return new PtpDbContext(options);
         }
 
-        private static Journey CreateTrackedJourney(PtpDbContext dbContext, byte[] rowVersion) {
+        private static Journey CreateTrackedJourney(PtpDbContext dbContext, byte[] rowVersion, long id = 1) {
             Journey journey = new Journey {
-                Id = 1,
+                Id = id,
                 Name = "Trip to Tokyo",
                 Description = "Spring visit",
                 CountryId = 1,

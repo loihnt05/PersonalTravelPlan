@@ -200,37 +200,40 @@ namespace Ptp.Business.Services {
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateBulkDelete(request, culture);
 
-            Dictionary<long, byte[]> expectedVersionsById = request.Items.ToDictionary(
+            Dictionary<long, byte[]> expectedVersions = request.Items.ToDictionary(
                 item => item.Id,
                 item => item.RowVersion!);
+            List<long> requestedIds = expectedVersions.Keys.ToList();
 
-            List<long> journeyIds = expectedVersionsById.Keys.ToList();
-            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(journeyIds, cancellationToken);
-            Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
+            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(requestedIds, cancellationToken);
+            ValidateBulkDeleteTargets(requestedIds, journeys);
 
-            foreach (long journeyId in journeyIds) {
-                if (!journeysById.TryGetValue(journeyId, out Journey? journey)) {
-                    throw new JourneyNotFoundException(journeyId);
-                }
-
-                EnsureDeletableStatus(journey);
-            }
-
-            foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
-                m_journeyRepository.Remove(journeysById[entry.Key], entry.Value);
-            }
+            m_journeyRepository.RemoveRange(journeys, expectedVersions);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
-                long conflictedId = ResolveConflictedJourneyId(concurrencyException, journeyIds[0]);
+                long conflictedId = ResolveConflictedJourneyId(concurrencyException, requestedIds[0]);
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, conflictedId, concurrencyException);
             }
 
             return new DeleteResultDto {
-                DeletedIds = journeyIds,
-                DeletedCount = journeyIds.Count
+                DeletedIds = requestedIds,
+                DeletedCount = requestedIds.Count
             };
+        }
+
+        private static void ValidateBulkDeleteTargets(IReadOnlyList<long> requestedIds, IReadOnlyList<Journey> journeys) {
+            if (journeys.Count != requestedIds.Count) {
+                HashSet<long> foundIds = journeys.Select(journey => journey.Id).ToHashSet();
+                long missingId = requestedIds.First(id => !foundIds.Contains(id));
+                throw new JourneyNotFoundException(missingId);
+            }
+
+            Journey? nonDeletable = journeys.FirstOrDefault(journey => journey.Status != JourneyStatus.Planning);
+            if (nonDeletable != null) {
+                throw new JourneyDeletionNotAllowedException(nonDeletable.Id, nonDeletable.Status);
+            }
         }
 
         private static void EnsureDeletableStatus(Journey journey) {
