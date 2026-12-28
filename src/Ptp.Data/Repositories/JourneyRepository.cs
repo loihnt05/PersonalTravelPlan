@@ -44,22 +44,26 @@ namespace Ptp.Data.Repositories {
             return journeys;
         }
 
-        public Task<Journey?> GetByIdWithDetailsAsync(
-            long journeyId,
-            bool asNoTracking,
-            CancellationToken cancellationToken = default) {
-            IQueryable<Journey> query = m_dbContext.Journeys
+        public Task<Journey?> GetByIdAsync(long journeyId, CancellationToken cancellationToken = default) {
+            return m_dbContext.Journeys
+                .FirstOrDefaultAsync(journey => journey.Id == journeyId, cancellationToken);
+        }
+
+        public Task<Journey?> GetByIdWithPlacesAsync(long journeyId, CancellationToken cancellationToken = default) {
+            return m_dbContext.Journeys
+                .Include(journey => journey.JourneyPlaces)
+                .FirstOrDefaultAsync(journey => journey.Id == journeyId, cancellationToken);
+        }
+
+        public Task<Journey?> GetByIdWithDetailsAsync(long journeyId, CancellationToken cancellationToken = default) {
+            return m_dbContext.Journeys
+                .AsNoTracking()
                 .Include(journey => journey.Country)
                 .Include(journey => journey.Currency)
                 .Include(journey => journey.JourneyPlaces)
                     .ThenInclude(journeyPlace => journeyPlace.Place)
-                .AsSplitQuery();
-
-            if (asNoTracking) {
-                query = query.AsNoTracking();
-            }
-
-            return query.FirstOrDefaultAsync(journey => journey.Id == journeyId, cancellationToken);
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(journey => journey.Id == journeyId, cancellationToken);
         }
 
         public async Task<IReadOnlyList<Journey>> GetByIdsAsync(

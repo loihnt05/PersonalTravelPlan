@@ -1,18 +1,9 @@
 using System;
+using Ptp.Business.Dtos.Common;
 
 namespace Ptp.Business.Dtos.Journeys {
-    public sealed class JourneyListItemDto {
+    public class JourneyListItemDto : BaseDto {
         #region Properties
-
-        public long Id {
-            get;
-            set;
-        }
-
-        public string RowVersion {
-            get;
-            set;
-        } = string.Empty;
 
         public string Name {
             get;
@@ -73,16 +64,6 @@ namespace Ptp.Business.Dtos.Journeys {
             get;
             set;
         } = string.Empty;
-
-        public DateTime CreatedAt {
-            get;
-            set;
-        }
-
-        public DateTime UpdatedAt {
-            get;
-            set;
-        }
 
         #endregion Properties
     }

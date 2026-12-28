@@ -57,36 +57,36 @@ namespace Ptp.Api.Controllers {
 
         [HttpPost]
         [Consumes("application/json")]
-        [ProducesResponseType(typeof(ApiResponse<JourneyDetailDto>), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ApiResponse<long>), StatusCodes.Status201Created)]
         public async Task<IActionResult> CreateAsync(
             [FromBody] CreateJourneyRequestDto request,
             CancellationToken cancellationToken) {
-            JourneyDetailDto created = await m_journeyService.CreateAsync(
+            long createdId = await m_journeyService.CreateAsync(
                 request,
                 CurrentCulture,
                 cancellationToken);
 
             return CreatedResponse(
                 "GetJourneyById",
-                new { id = created.Id },
-                created,
+                new { id = createdId },
+                createdId,
                 LocalizationKeys.RESPONSE_JOURNEY_CREATED);
         }
 
         [HttpPut("{id:long}")]
         [Consumes("application/json")]
-        [ProducesResponseType(typeof(ApiResponse<JourneyDetailDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         public async Task<IActionResult> UpdateAsync(
             long id,
             [FromBody] UpdateJourneyRequestDto request,
             CancellationToken cancellationToken) {
-            JourneyDetailDto updated = await m_journeyService.UpdateAsync(
+            await m_journeyService.UpdateAsync(
                 id,
                 request,
                 CurrentCulture,
                 cancellationToken);
 
-            return OkResponse(updated, LocalizationKeys.RESPONSE_JOURNEY_UPDATED);
+            return OkResponse(LocalizationKeys.RESPONSE_JOURNEY_UPDATED);
         }
 
         [HttpDelete("{id:long}")]

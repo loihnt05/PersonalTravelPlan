@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
@@ -87,12 +86,11 @@ namespace Ptp.Business.Tests.Services {
                 m_validator,
                 m_localizer,
                 m_mapper,
-                searchOptions,
-                NullLogger<JourneyService>.Instance);
+                searchOptions);
         }
 
         [Test]
-        public async Task CreateAsync_BR008_WhenValidRequest_TrimsFieldsSyncsUniquePlacesCommitsAndReturnsDetail() {
+        public async Task CreateAsync_BR008_WhenValidRequest_TrimsFieldsSyncsUniquePlacesCommitsAndReturnsId() {
             CreateJourneyRequestDto request = CreateValidCreateRequest();
             request.Name = "  Summer Vacation  ";
             request.Description = "  Visiting central Vietnam  ";
@@ -107,12 +105,7 @@ namespace Ptp.Business.Tests.Services {
                 })
                 .Returns(Task.CompletedTask);
 
-            Journey persisted = CreateJourneyEntity(42, JourneyStatus.Planning, s_rowVersionV1);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(42, true, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(persisted);
-
-            JourneyDetailDto result = await m_service.CreateAsync(request, new CultureInfo("en"));
+            long createdId = await m_service.CreateAsync(request, new CultureInfo("en"));
 
             Assert.That(addedJourney, Is.Not.Null);
             Assert.That(addedJourney!.Name, Is.EqualTo("Summer Vacation"));
@@ -126,11 +119,11 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(addedJourney.JourneyPlaces.Select(jp => jp.PlaceId).OrderBy(id => id), Is.EqualTo(new long[] { 10, 11 }));
 
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            m_repositoryMock.Verify(
+                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()),
+                Times.Never);
 
-            Assert.That(result.Id, Is.EqualTo(42));
-            Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
-            Assert.That(result.Status, Is.EqualTo("Planning"));
-            Assert.That(result.StatusLabel, Is.EqualTo("Planning"));
+            Assert.That(createdId, Is.EqualTo(42));
         }
 
         [Test]
@@ -298,14 +291,14 @@ namespace Ptp.Business.Tests.Services {
                 .Setup(repository => repository.AddAsync(It.IsAny<Journey>(), It.IsAny<CancellationToken>()))
                 .Callback<Journey, CancellationToken>((journey, _) => journey.Id = 50)
                 .Returns(Task.CompletedTask);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(50, true, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(CreateJourneyEntity(50, JourneyStatus.Planning, s_rowVersionV1));
 
-            JourneyDetailDto result = await m_service.CreateAsync(request, new CultureInfo("en"));
+            long createdId = await m_service.CreateAsync(request, new CultureInfo("en"));
 
-            Assert.That(result.Id, Is.EqualTo(50));
+            Assert.That(createdId, Is.EqualTo(50));
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            m_repositoryMock.Verify(
+                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()),
+                Times.Never);
         }
 
         [Test]
@@ -416,36 +409,8 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.Message, Is.EqualTo("Database unavailable"));
             m_repositoryMock.Verify(
-                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()),
                 Times.Never);
-        }
-
-        [Test]
-        public async Task CreateAsync_WhenPostCommitReloadFails_DoesNotRollbackAndReturnsFallbackDetail() {
-            CreateJourneyRequestDto request = CreateValidCreateRequest();
-
-            m_repositoryMock
-                .Setup(repository => repository.AddAsync(It.IsAny<Journey>(), It.IsAny<CancellationToken>()))
-                .Callback<Journey, CancellationToken>((journey, _) => {
-                    journey.Id = 77;
-                    journey.RowVersion = s_rowVersionV1;
-                })
-                .Returns(Task.CompletedTask);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(77, true, It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("Transient read failure after commit"));
-
-            JourneyDetailDto result = await m_service.CreateAsync(request, new CultureInfo("en"));
-
-            Assert.That(result.Id, Is.EqualTo(77));
-            Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
-            Assert.That(result.Name, Is.EqualTo("Summer travel"));
-            Assert.That(result.CountryId, Is.EqualTo(1));
-            Assert.That(result.PlaceIds, Is.EqualTo(new long[] { 10, 11 }));
-            Assert.That(result.Status, Is.EqualTo("Planning"));
-            Assert.That(result.StatusLabel, Is.EqualTo("Planning"));
-
-            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -472,7 +437,7 @@ namespace Ptp.Business.Tests.Services {
             };
 
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(7, true, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithDetailsAsync(7, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(journey);
 
             JourneyDetailDto enDetail = await m_service.GetByIdAsync(7, new CultureInfo("en"));
@@ -495,7 +460,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public void GetByIdAsync_BR010_WhenJourneyMissing_ThrowsJourneyNotFoundException() {
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(404, true, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithDetailsAsync(404, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Journey?)null);
 
             JourneyNotFoundException? ex = Assert.ThrowsAsync<JourneyNotFoundException>(
@@ -513,16 +478,9 @@ namespace Ptp.Business.Tests.Services {
                 new JourneyPlace { JourneyId = 5, PlaceId = 20 }
             };
 
-            Journey reloaded = CreateJourneyEntity(5, JourneyStatus.Finished, s_rowVersionV2);
-            reloaded.Name = "Updated Trip";
-            reloaded.Description = "Updated Desc";
-
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithPlacesAsync(5, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(tracked);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, true, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(reloaded);
 
             UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
             request.Name = "  Updated Trip  ";
@@ -530,7 +488,7 @@ namespace Ptp.Business.Tests.Services {
             request.PlaceIds = new List<long> { 20, 30, 30 };
             request.Status = JourneyStatus.Finished;
 
-            JourneyDetailDto result = await m_service.UpdateAsync(5, request, new CultureInfo("en"));
+            await m_service.UpdateAsync(5, request, new CultureInfo("en"));
 
             Assert.That(tracked.Name, Is.EqualTo("Updated Trip"));
             Assert.That(tracked.Description, Is.EqualTo("Updated Desc"));
@@ -542,9 +500,9 @@ namespace Ptp.Business.Tests.Services {
                 Times.Once);
             m_repositoryMock.Verify(repo => repo.MarkModified(tracked), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-
-            Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV2)));
-            Assert.That(result.Status, Is.EqualTo("Finished"));
+            m_repositoryMock.Verify(
+                repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()),
+                Times.Never);
         }
 
         [Test]
@@ -572,7 +530,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public void UpdateAsync_WhenJourneyNotFound_RollsBackAndThrowsJourneyNotFoundException() {
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(99, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithPlacesAsync(99, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Journey?)null);
 
             UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
@@ -587,7 +545,7 @@ namespace Ptp.Business.Tests.Services {
         public void UpdateAsync_WhenRowVersionStaleBeforeSave_RollsBackAndThrowsConcurrentUpdateException() {
             Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV2);
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithPlacesAsync(5, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(tracked);
 
             UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
@@ -602,7 +560,7 @@ namespace Ptp.Business.Tests.Services {
         public void UpdateAsync_WhenDbUpdateConcurrencyOccurs_RollsBackAndThrowsConcurrentUpdateException() {
             Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV1);
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdWithPlacesAsync(5, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(tracked);
             m_unitOfWorkMock
                 .Setup(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -616,38 +574,6 @@ namespace Ptp.Business.Tests.Services {
             m_unitOfWorkMock.Verify(
                 unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);
-        }
-
-        [Test]
-        public async Task UpdateAsync_WhenPostCommitReloadFails_DoesNotRollbackAndReturnsFallbackDetail() {
-            Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV1);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, false, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(tracked);
-            m_unitOfWorkMock
-                .Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()))
-                .Callback(() => tracked.RowVersion = s_rowVersionV2)
-                .ReturnsAsync(1);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(5, true, It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("Transient read failure after update commit"));
-
-            UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
-            request.Name = "Committed Update";
-            request.Status = JourneyStatus.InProgress;
-
-            JourneyDetailDto result = await m_service.UpdateAsync(5, request, new CultureInfo("en"));
-
-            Assert.That(result.Id, Is.EqualTo(5));
-            Assert.That(result.RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV2)));
-            Assert.That(result.Name, Is.EqualTo("Committed Update"));
-            Assert.That(result.CountryName, Is.EqualTo("Vietnam"));
-            Assert.That(result.CurrencyCode, Is.EqualTo("USD"));
-            Assert.That(result.PlaceIds, Is.EqualTo(new long[] { 10 }));
-            Assert.That(result.Status, Is.EqualTo("InProgress"));
-            Assert.That(result.StatusLabel, Is.EqualTo("In progress"));
-
-            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
@@ -844,7 +770,7 @@ namespace Ptp.Business.Tests.Services {
         public async Task DeleteAsync_BR018_BR019_WhenJourneyIsPlanningAndVersionMatches_RemovesAndCommits() {
             Journey planningJourney = CreateJourneyEntity(15, JourneyStatus.Planning, s_rowVersionV1);
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(15, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdAsync(15, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(planningJourney);
 
             DeleteResultDto result = await m_service.DeleteAsync(
@@ -870,7 +796,7 @@ namespace Ptp.Business.Tests.Services {
             JourneyStatus status) {
             Journey journey = CreateJourneyEntity(16, status, s_rowVersionV1);
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(16, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdAsync(16, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(journey);
 
             JourneyDeletionNotAllowedException? ex = Assert.ThrowsAsync<JourneyDeletionNotAllowedException>(
@@ -892,7 +818,7 @@ namespace Ptp.Business.Tests.Services {
             string encodedV2 = RowVersionHelper.Encode(s_rowVersionV2);
 
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(10, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdAsync(10, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Journey?)null);
 
             Assert.ThrowsAsync<JourneyNotFoundException>(
@@ -900,7 +826,7 @@ namespace Ptp.Business.Tests.Services {
 
             Journey planningV2 = CreateJourneyEntity(11, JourneyStatus.Planning, s_rowVersionV2);
             m_repositoryMock
-                .Setup(repository => repository.GetByIdWithDetailsAsync(11, false, It.IsAny<CancellationToken>()))
+                .Setup(repository => repository.GetByIdAsync(11, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(planningV2);
 
             Assert.ThrowsAsync<ConcurrentUpdateException>(
@@ -1111,8 +1037,7 @@ namespace Ptp.Business.Tests.Services {
                 passthroughValidator.Object,
                 m_localizer,
                 m_mapper,
-                searchOptions,
-                NullLogger<JourneyService>.Instance);
+                searchOptions);
 
             BulkDeleteJourneysRequestDto duplicateRequest = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {

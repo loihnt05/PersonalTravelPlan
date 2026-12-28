@@ -1,18 +1,8 @@
 namespace Ptp.Business.Dtos.Reference {
-    public sealed class CountryDto {
+    public sealed class CountryDto : ReferenceItemDto {
         #region Properties
 
-        public long Id {
-            get;
-            set;
-        }
-
         public string Code {
-            get;
-            set;
-        } = string.Empty;
-
-        public string Name {
             get;
             set;
         } = string.Empty;
