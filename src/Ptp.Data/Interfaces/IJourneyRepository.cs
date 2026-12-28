@@ -28,8 +28,6 @@ namespace Ptp.Data.Interfaces {
 
         void SetOriginalRowVersion(Journey journey, byte[] expectedRowVersion);
 
-        void MarkModified(Journey journey);
-
         void Remove(Journey journey);
 
         void RemoveRange(IEnumerable<Journey> journeys);

@@ -89,10 +89,6 @@ namespace Ptp.Data.Repositories {
             m_dbContext.Entry(journey).Property(entity => entity.RowVersion).OriginalValue = expectedRowVersion;
         }
 
-        public void MarkModified(Journey journey) {
-            m_dbContext.Entry(journey).Property(entity => entity.UpdatedAt).IsModified = true;
-        }
-
         public void Remove(Journey journey) {
             m_dbContext.Journeys.Remove(journey);
         }

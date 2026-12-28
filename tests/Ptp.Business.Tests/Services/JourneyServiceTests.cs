@@ -500,7 +500,6 @@ namespace Ptp.Business.Tests.Services {
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(tracked, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
                 Times.Once);
-            m_repositoryMock.Verify(repo => repo.MarkModified(tracked), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             m_repositoryMock.Verify(
                 repo => repo.GetByIdWithDetailsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()),
@@ -563,7 +562,6 @@ namespace Ptp.Business.Tests.Services {
             m_repositoryMock.Verify(
                 repo => repo.SetOriginalRowVersion(tracked, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
                 Times.Once);
-            m_repositoryMock.Verify(repo => repo.MarkModified(tracked), Times.Once);
             m_unitOfWorkMock.Verify(
                 unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);

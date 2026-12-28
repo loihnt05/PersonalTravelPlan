@@ -47,17 +47,35 @@ namespace Ptp.Business.Tests.Data {
         }
 
         [Test]
-        public void MarkModified_MarksUpdatedAtInsteadOfNameAndTransitionsStateToModified() {
+        public void ApplyAuditTimestamps_WhenJourneyPlaceAddedOrRemoved_MarksParentJourneyUpdatedAtModified() {
             using PtpDbContext dbContext = CreateDbContext();
-            JourneyRepository repository = new JourneyRepository(dbContext);
             Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV1);
+            DateTime originalUpdatedAt = journey.UpdatedAt;
 
-            repository.MarkModified(journey);
+            journey.JourneyPlaces.Add(new JourneyPlace {
+                Journey = journey,
+                PlaceId = 10
+            });
+
+            dbContext.ApplyAuditTimestamps();
 
             EntityEntry<Journey> entry = dbContext.Entry(journey);
             Assert.That(entry.State, Is.EqualTo(EntityState.Modified));
             Assert.That(entry.Property(entity => entity.UpdatedAt).IsModified, Is.True);
+            Assert.That(entry.Property(entity => entity.CreatedAt).IsModified, Is.False);
             Assert.That(entry.Property(entity => entity.Name).IsModified, Is.False);
+            Assert.That(journey.UpdatedAt, Is.GreaterThan(originalUpdatedAt));
+        }
+
+        [Test]
+        public void ApplyAuditTimestamps_WhenNoJourneyOrPlaceChanges_KeepsJourneyUnchanged() {
+            using PtpDbContext dbContext = CreateDbContext();
+            Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV1);
+
+            dbContext.ApplyAuditTimestamps();
+
+            EntityEntry<Journey> entry = dbContext.Entry(journey);
+            Assert.That(entry.State, Is.EqualTo(EntityState.Unchanged));
         }
 
         private static PtpDbContext CreateDbContext() {

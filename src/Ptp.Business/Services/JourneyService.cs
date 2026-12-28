@@ -161,7 +161,6 @@ namespace Ptp.Business.Services {
             m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
             m_mapper.Map(request, journey);
             SyncJourneyPlaces(journey, request.PlaceIds);
-            m_journeyRepository.MarkModified(journey);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
