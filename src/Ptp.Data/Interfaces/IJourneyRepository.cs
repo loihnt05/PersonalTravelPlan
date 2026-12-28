@@ -14,10 +14,11 @@ namespace Ptp.Data.Interfaces {
 
         Task<IReadOnlyList<Journey>> ToListAsync(IQueryable<Journey> query, CancellationToken cancellationToken = default);
 
-        Task<Journey?> GetByIdWithDetailsAsync(
-            long journeyId,
-            bool asNoTracking,
-            CancellationToken cancellationToken = default);
+        Task<Journey?> GetByIdAsync(long journeyId, CancellationToken cancellationToken = default);
+
+        Task<Journey?> GetByIdWithPlacesAsync(long journeyId, CancellationToken cancellationToken = default);
+
+        Task<Journey?> GetByIdWithDetailsAsync(long journeyId, CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<Journey>> GetByIdsAsync(
             IReadOnlyCollection<long> journeyIds,

@@ -44,26 +44,7 @@ namespace Ptp.Business.Mapping {
                     options => options.MapFrom(source => source.Status!.Value));
 
             CreateMap<UpdateJourneyRequestDto, Journey>()
-                .ForMember(destination => destination.Id, options => options.Ignore())
-                .ForMember(destination => destination.RowVersion, options => options.Ignore())
-                .ForMember(destination => destination.CreatedAt, options => options.Ignore())
-                .ForMember(destination => destination.UpdatedAt, options => options.Ignore())
-                .ForMember(destination => destination.Country, options => options.Ignore())
-                .ForMember(destination => destination.Currency, options => options.Ignore())
-                .ForMember(destination => destination.JourneyPlaces, options => options.Ignore())
-                .ForMember(destination => destination.Name, options => options.MapFrom(source => source.Name!.Trim()))
-                .ForMember(
-                    destination => destination.Description,
-                    options => options.MapFrom(source => source.Description!.Trim()))
-                .ForMember(
-                    destination => destination.CountryId,
-                    options => options.MapFrom(source => source.CountryId!.Value))
-                .ForMember(
-                    destination => destination.StartDate,
-                    options => options.MapFrom(source => source.StartDate!.Value))
-                .ForMember(
-                    destination => destination.Status,
-                    options => options.MapFrom(source => source.Status!.Value));
+                .IncludeBase<CreateJourneyRequestDto, Journey>();
         }
 
         private void ConfigureEntityToResponseMaps() {
@@ -89,45 +70,17 @@ namespace Ptp.Business.Mapping {
                         MappingContextHelper.GetStatusLabel(context, source.Status)));
 
             CreateMap<Journey, JourneyDetailDto>()
-                .ForMember(
-                    destination => destination.RowVersion,
-                    options => options.MapFrom(source => RowVersionHelper.Encode(source.RowVersion)))
-                .ForMember(
-                    destination => destination.CountryName,
-                    options => options.MapFrom((source, _, _, context) => ResolveCountryName(source, context)))
-                .ForMember(
-                    destination => destination.CountryFlagCode,
-                    options => options.MapFrom(source => ResolveCountryFlagCode(source)))
-                .ForMember(
-                    destination => destination.CurrencyCode,
-                    options => options.MapFrom(source => ResolveCurrencyCode(source)))
+                .IncludeBase<Journey, JourneyListItemDto>()
                 .ForMember(
                     destination => destination.Places,
                     options => options.MapFrom((source, _, _, context) => ResolvePlaces(source, context)))
                 .ForMember(
                     destination => destination.PlaceIds,
-                    options => options.MapFrom((source, _, _, context) => ResolvePlaceIds(source, context)))
-                .ForMember(
-                    destination => destination.Status,
-                    options => options.MapFrom(source => source.Status.ToString()))
-                .ForMember(
-                    destination => destination.StatusLabel,
-                    options => options.MapFrom((source, _, _, context) =>
-                        MappingContextHelper.GetStatusLabel(context, source.Status)));
-        }
-
-        private static bool HasMatchingCountry(Journey journey) {
-            return journey.Country != null && journey.Country.Id == journey.CountryId;
-        }
-
-        private static bool HasMatchingCurrency(Journey journey) {
-            return journey.Currency != null
-                && journey.CurrencyId.HasValue
-                && journey.Currency.Id == journey.CurrencyId.Value;
+                    options => options.MapFrom((source, _, _, context) => ResolvePlaceIds(source, context)));
         }
 
         private static string ResolveCountryName(Journey journey, ResolutionContext context) {
-            if (!HasMatchingCountry(journey)) {
+            if (journey.Country == null) {
                 return string.Empty;
             }
 
@@ -137,11 +90,11 @@ namespace Ptp.Business.Mapping {
         }
 
         private static string ResolveCountryFlagCode(Journey journey) {
-            return HasMatchingCountry(journey) ? journey.Country.FlagCode : string.Empty;
+            return journey.Country != null ? journey.Country.FlagCode : string.Empty;
         }
 
         private static string? ResolveCurrencyCode(Journey journey) {
-            return HasMatchingCurrency(journey) ? journey.Currency!.Code : null;
+            return journey.Currency?.Code;
         }
 
         private static List<PlaceDto> ResolvePlaces(Journey journey, ResolutionContext context) {
@@ -157,16 +110,8 @@ namespace Ptp.Business.Mapping {
         }
 
         private static List<long> ResolvePlaceIds(Journey journey, ResolutionContext context) {
-            List<PlaceDto> loadedPlaces = ResolvePlaces(journey, context);
-            bool allPlacesLoaded = loadedPlaces.Count > 0 && loadedPlaces.Count == journey.JourneyPlaces.Count;
-            if (allPlacesLoaded) {
-                return loadedPlaces.Select(place => place.Id).ToList();
-            }
-
-            return journey.JourneyPlaces
-                .Select(journeyPlace => journeyPlace.PlaceId)
-                .Distinct()
-                .OrderBy(placeId => placeId)
+            return ResolvePlaces(journey, context)
+                .Select(place => place.Id)
                 .ToList();
         }
 

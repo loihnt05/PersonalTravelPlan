@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Ptp.Business.Dtos.Common;
 using Ptp.Business.Dtos.Journeys;
@@ -34,7 +33,6 @@ namespace Ptp.Business.Services {
         private readonly IMessageLocalizer m_localizer;
         private readonly IMapper m_mapper;
         private readonly SearchOptions m_searchOptions;
-        private readonly ILogger<JourneyService> m_logger;
 
         #endregion Fields
 
@@ -46,15 +44,13 @@ namespace Ptp.Business.Services {
             IJourneyValidator journeyValidator,
             IMessageLocalizer localizer,
             IMapper mapper,
-            IOptions<SearchOptions> searchOptions,
-            ILogger<JourneyService> logger) {
+            IOptions<SearchOptions> searchOptions) {
             m_journeyRepository = journeyRepository;
             m_unitOfWork = unitOfWork;
             m_journeyValidator = journeyValidator;
             m_localizer = localizer;
             m_mapper = mapper;
             m_searchOptions = searchOptions.Value;
-            m_logger = logger;
         }
 
         #endregion Constructors
@@ -125,10 +121,7 @@ namespace Ptp.Business.Services {
             long journeyId,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
-            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
-                journeyId,
-                asNoTracking: true,
-                cancellationToken);
+            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(journeyId, cancellationToken);
 
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
@@ -137,7 +130,7 @@ namespace Ptp.Business.Services {
             return m_mapper.MapWithLocalization<JourneyDetailDto>(journey, culture, m_localizer);
         }
 
-        public async Task<JourneyDetailDto> CreateAsync(
+        public async Task<long> CreateAsync(
             CreateJourneyRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
@@ -149,20 +142,17 @@ namespace Ptp.Business.Services {
             await m_journeyRepository.AddAsync(journey, cancellationToken);
             await m_unitOfWork.SaveChangesAsync(cancellationToken);
 
-            return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
+            return journey.Id;
         }
 
-        public async Task<JourneyDetailDto> UpdateAsync(
+        public async Task UpdateAsync(
             long journeyId,
             UpdateJourneyRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             await m_journeyValidator.ValidateUpdateAsync(journeyId, request, culture, cancellationToken);
 
-            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
-                journeyId,
-                asNoTracking: false,
-                cancellationToken);
+            Journey? journey = await m_journeyRepository.GetByIdWithPlacesAsync(journeyId, cancellationToken);
 
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
@@ -184,8 +174,6 @@ namespace Ptp.Business.Services {
             } catch (DbUpdateConcurrencyException concurrencyException) {
                 throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId, concurrencyException);
             }
-
-            return await LoadDetailAfterCommitAsync(journey, culture, cancellationToken);
         }
 
         public async Task<DeleteResultDto> DeleteAsync(
@@ -196,10 +184,7 @@ namespace Ptp.Business.Services {
             m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
             RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
 
-            Journey? journey = await m_journeyRepository.GetByIdWithDetailsAsync(
-                journeyId,
-                asNoTracking: false,
-                cancellationToken);
+            Journey? journey = await m_journeyRepository.GetByIdAsync(journeyId, cancellationToken);
 
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
@@ -317,30 +302,6 @@ namespace Ptp.Business.Services {
                     });
                 }
             }
-        }
-
-        private async Task<JourneyDetailDto> LoadDetailAfterCommitAsync(
-            Journey committedJourney,
-            CultureInfo culture,
-            CancellationToken cancellationToken) {
-            try {
-                return await GetByIdAsync(committedJourney.Id, culture, cancellationToken);
-            } catch (Exception reloadException) when (!IsCriticalException(reloadException)) {
-                bool isWarningEnabled = m_logger.IsEnabled(LogLevel.Warning);
-                if (isWarningEnabled) {
-                    m_logger.LogWarning(
-                        reloadException,
-                        "Journey {JourneyId} was committed, but post-commit reload failed. Returning fallback detail.",
-                        committedJourney.Id);
-                }
-
-                return m_mapper.MapWithLocalization<JourneyDetailDto>(committedJourney, culture, m_localizer);
-            }
-        }
-
-        private static bool IsCriticalException(Exception exception) {
-            return exception is OutOfMemoryException
-                || exception is StackOverflowException;
         }
 
         private static IQueryable<Journey> ApplyFilters(IQueryable<Journey> query, JourneySearchRequestDto request) {

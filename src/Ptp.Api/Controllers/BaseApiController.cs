@@ -34,6 +34,12 @@ namespace Ptp.Api.Controllers {
 
         #region Methods
 
+        protected IActionResult OkResponse(string messageKey) {
+            string message = m_localizer.GetText(messageKey, CurrentCulture);
+            ApiResponse<object?> envelope = ApiResponse<object?>.Ok(StatusCodes.Status200OK, message, null);
+            return Ok(envelope);
+        }
+
         protected IActionResult OkResponse<T>(T data, string messageKey) {
             string message = m_localizer.GetText(messageKey, CurrentCulture);
             ApiResponse<T> envelope = ApiResponse<T>.Ok(StatusCodes.Status200OK, message, data);

@@ -18,12 +18,12 @@ namespace Ptp.Business.Interfaces {
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 
-        Task<JourneyDetailDto> CreateAsync(
+        Task<long> CreateAsync(
             CreateJourneyRequestDto request,
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 
-        Task<JourneyDetailDto> UpdateAsync(
+        Task UpdateAsync(
             long journeyId,
             UpdateJourneyRequestDto request,
             CultureInfo culture,
