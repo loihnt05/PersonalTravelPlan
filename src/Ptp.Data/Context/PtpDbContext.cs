@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -69,8 +71,10 @@ namespace Ptp.Data.Context {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(PtpDbContext).Assembly);
         }
 
-        private void ApplyAuditTimestamps() {
+        internal void ApplyAuditTimestamps() {
             DateTime utcNow = DateTime.UtcNow;
+
+            TouchParentJourneysForPlaceChanges();
 
             foreach (EntityEntry<BaseEntity> entry in ChangeTracker.Entries<BaseEntity>()) {
                 if (entry.State == EntityState.Added) {
@@ -82,6 +86,27 @@ namespace Ptp.Data.Context {
                 } else if (entry.State == EntityState.Modified) {
                     entry.Property(entity => entity.CreatedAt).IsModified = false;
                     entry.Entity.UpdatedAt = utcNow;
+                }
+            }
+        }
+
+        private void TouchParentJourneysForPlaceChanges() {
+            HashSet<long> affectedJourneyIds = ChangeTracker.Entries<JourneyPlace>()
+                .Where(entry => entry.State == EntityState.Added || entry.State == EntityState.Deleted)
+                .Select(entry => entry.Entity.JourneyId > 0
+                    ? entry.Entity.JourneyId
+                    : entry.Entity.Journey?.Id ?? 0)
+                .Where(journeyId => journeyId > 0)
+                .ToHashSet();
+
+            if (affectedJourneyIds.Count == 0) {
+                return;
+            }
+
+            foreach (EntityEntry<Journey> journeyEntry in ChangeTracker.Entries<Journey>()) {
+                if (journeyEntry.State == EntityState.Unchanged
+                    && affectedJourneyIds.Contains(journeyEntry.Entity.Id)) {
+                    journeyEntry.Property(entity => entity.UpdatedAt).IsModified = true;
                 }
             }
         }

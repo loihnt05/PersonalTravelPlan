@@ -13,8 +13,7 @@ namespace Ptp.Data.Configurations {
             builder.HasKey(country => country.Id);
 
             builder.Property(country => country.RowVersion)
-                .IsRowVersion()
-                .IsConcurrencyToken();
+                .IsRowVersion();
 
             builder.Property(country => country.CreatedAt)
                 .IsRequired()

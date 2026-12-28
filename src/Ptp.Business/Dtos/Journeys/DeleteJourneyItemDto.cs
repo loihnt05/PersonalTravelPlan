@@ -7,10 +7,10 @@ namespace Ptp.Business.Dtos.Journeys {
             set;
         }
 
-        public string RowVersion {
+        public byte[]? RowVersion {
             get;
             set;
-        } = string.Empty;
+        }
 
         #endregion Properties
     }

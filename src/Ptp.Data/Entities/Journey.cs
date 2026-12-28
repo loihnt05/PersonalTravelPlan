@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ptp.Common.Enums;
 
 namespace Ptp.Data.Entities {
@@ -72,5 +73,27 @@ namespace Ptp.Data.Entities {
         } = new List<JourneyPlace>();
 
         #endregion Properties
+
+        #region Methods
+
+        public void SyncPlaces(IEnumerable<long>? requestedPlaceIds) {
+            HashSet<long> targetIds = new HashSet<long>(requestedPlaceIds ?? Enumerable.Empty<long>());
+
+            foreach (JourneyPlace existing in JourneyPlaces.ToList()) {
+                bool isStillRequested = targetIds.Remove(existing.PlaceId);
+                if (!isStillRequested) {
+                    JourneyPlaces.Remove(existing);
+                }
+            }
+
+            foreach (long placeId in targetIds) {
+                JourneyPlaces.Add(new JourneyPlace {
+                    Journey = this,
+                    PlaceId = placeId
+                });
+            }
+        }
+
+        #endregion Methods
     }
 }

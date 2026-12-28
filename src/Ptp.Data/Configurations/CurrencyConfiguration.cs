@@ -13,8 +13,7 @@ namespace Ptp.Data.Configurations {
             builder.HasKey(currency => currency.Id);
 
             builder.Property(currency => currency.RowVersion)
-                .IsRowVersion()
-                .IsConcurrencyToken();
+                .IsRowVersion();
 
             builder.Property(currency => currency.CreatedAt)
                 .IsRequired()

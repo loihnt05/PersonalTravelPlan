@@ -15,7 +15,6 @@ using Ptp.Business.Options;
 using Ptp.Common.Constants;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
-using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Data.Entities;
 using Ptp.Data.Interfaces;
@@ -137,7 +136,6 @@ namespace Ptp.Business.Services {
             await m_journeyValidator.ValidateCreateAsync(request, culture, cancellationToken);
 
             Journey journey = m_mapper.Map<Journey>(request);
-            SyncJourneyPlaces(journey, request.PlaceIds);
 
             await m_journeyRepository.AddAsync(journey, cancellationToken);
             await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -153,21 +151,12 @@ namespace Ptp.Business.Services {
             await m_journeyValidator.ValidateUpdateAsync(journeyId, request, culture, cancellationToken);
 
             Journey? journey = await m_journeyRepository.GetByIdWithPlacesAsync(journeyId, cancellationToken);
-
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            RowVersionHelper.TryDecode(request.RowVersion, out byte[] expectedRowVersion);
-            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedRowVersion);
-            if (!isRowVersionMatch) {
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-            }
-
-            m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
             m_mapper.Map(request, journey);
-            m_journeyRepository.MarkModified(journey);
-            SyncJourneyPlaces(journey, request.PlaceIds);
+            m_journeyRepository.Update(journey, request.RowVersion!);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -178,30 +167,18 @@ namespace Ptp.Business.Services {
 
         public async Task<DeleteResultDto> DeleteAsync(
             long journeyId,
-            string expectedRowVersion,
+            byte[]? expectedRowVersion,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
-            m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
-            RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
+            m_journeyValidator.ValidateDelete(journeyId, expectedRowVersion, culture);
 
             Journey? journey = await m_journeyRepository.GetByIdAsync(journeyId, cancellationToken);
-
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
-            if (!isRowVersionMatch) {
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-            }
-
-            bool isDeletableStatus = journey.Status == JourneyStatus.Planning;
-            if (!isDeletableStatus) {
-                throw new JourneyDeletionNotAllowedException(journeyId, journey.Status);
-            }
-
-            m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
-            m_journeyRepository.Remove(journey);
+            EnsureDeletableStatus(journey);
+            m_journeyRepository.Remove(journey, expectedRowVersion!);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -220,82 +197,59 @@ namespace Ptp.Business.Services {
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateBulkDelete(request, culture);
-            List<DeleteJourneyItemDto> items = request.Items;
 
-            Dictionary<long, byte[]> expectedVersionsById = new Dictionary<long, byte[]>();
-            int itemIndex = 0;
-            foreach (DeleteJourneyItemDto item in items) {
-                RowVersionHelper.TryDecode(item.RowVersion, out byte[] decodedBytes);
-                bool isAdded = expectedVersionsById.TryAdd(item.Id, decodedBytes);
-                if (!isAdded) {
-                    string duplicateMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_DUPLICATE_ID, culture);
-                    FieldError duplicateError = new FieldError($"items[{itemIndex}].id", duplicateMessage);
-                    throw new BusinessValidationException(
-                        LocalizationKeys.VALIDATION_DUPLICATE_ID,
-                        duplicateMessage,
-                        new FieldError[] { duplicateError });
-                }
+            Dictionary<long, byte[]> expectedVersions = request.Items.ToDictionary(
+                item => item.Id,
+                item => item.RowVersion!);
+            List<long> requestedIds = expectedVersions.Keys.ToList();
 
-                itemIndex++;
-            }
+            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(requestedIds, cancellationToken);
+            ValidateBulkDeleteTargets(requestedIds, journeys);
 
-            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(
-                expectedVersionsById.Keys.ToList(),
-                cancellationToken);
-
-            Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
-
-            foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
-                bool exists = journeysById.TryGetValue(entry.Key, out Journey? journey);
-                if (!exists || journey == null) {
-                    throw new JourneyNotFoundException(entry.Key);
-                }
-
-                bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, entry.Value);
-                if (!isRowVersionMatch) {
-                    throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, entry.Key);
-                }
-
-                bool isDeletable = journey.Status == JourneyStatus.Planning;
-                if (!isDeletable) {
-                    throw new JourneyDeletionNotAllowedException(entry.Key, journey.Status);
-                }
-
-                m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
-            }
-
-            m_journeyRepository.RemoveRange(journeys);
+            m_journeyRepository.RemoveRange(journeys, expectedVersions);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
-                long firstId = expectedVersionsById.Keys.First();
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, firstId, concurrencyException);
+                long conflictedId = ResolveConflictedJourneyId(concurrencyException, requestedIds[0]);
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, conflictedId, concurrencyException);
             }
 
-            List<long> deletedIds = expectedVersionsById.Keys.ToList();
             return new DeleteResultDto {
-                DeletedIds = deletedIds,
-                DeletedCount = deletedIds.Count
+                DeletedIds = requestedIds,
+                DeletedCount = requestedIds.Count
             };
         }
 
-        private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
-            HashSet<long> targetIds = new HashSet<long>(requestedPlaceIds ?? Enumerable.Empty<long>());
-
-            foreach (JourneyPlace existing in journey.JourneyPlaces.ToList()) {
-                bool isStillRequested = targetIds.Remove(existing.PlaceId);
-                if (!isStillRequested) {
-                    journey.JourneyPlaces.Remove(existing);
-                }
+        private static void ValidateBulkDeleteTargets(IReadOnlyList<long> requestedIds, IReadOnlyList<Journey> journeys) {
+            if (journeys.Count != requestedIds.Count) {
+                HashSet<long> foundIds = journeys.Select(journey => journey.Id).ToHashSet();
+                long missingId = requestedIds.First(id => !foundIds.Contains(id));
+                throw new JourneyNotFoundException(missingId);
             }
 
-            foreach (long placeId in targetIds) {
-                journey.JourneyPlaces.Add(new JourneyPlace {
-                    Journey = journey,
-                    PlaceId = placeId
-                });
+            Journey? nonDeletable = journeys.FirstOrDefault(journey => journey.Status != JourneyStatus.Planning);
+            if (nonDeletable != null) {
+                throw new JourneyDeletionNotAllowedException(nonDeletable.Id, nonDeletable.Status);
             }
+        }
+
+        private static void EnsureDeletableStatus(Journey journey) {
+            if (journey.Status != JourneyStatus.Planning) {
+                throw new JourneyDeletionNotAllowedException(journey.Id, journey.Status);
+            }
+        }
+
+        private static long ResolveConflictedJourneyId(
+            DbUpdateConcurrencyException concurrencyException,
+            long fallbackJourneyId) {
+            long conflictedId = concurrencyException.Entries
+                .Select(entry => entry.Entity)
+                .OfType<Journey>()
+                .Select(journey => journey.Id)
+                .FirstOrDefault();
+
+            return conflictedId > 0 ? conflictedId : fallbackJourneyId;
         }
 
         private static IQueryable<Journey> ApplyFilters(IQueryable<Journey> query, JourneySearchRequestDto request) {
