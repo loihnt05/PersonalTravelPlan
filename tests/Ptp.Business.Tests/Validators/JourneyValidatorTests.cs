@@ -211,7 +211,7 @@ namespace Ptp.Business.Tests.Validators {
         }
 
         [Test]
-        public void ValidateUpdateIdVersionAndBulkDelete_WhenInvalidIdsOrVersions_ThrowsValidationErrors() {
+        public void ValidateUpdateDeleteAndBulkDelete_WhenInvalidIdsOrVersions_ThrowsValidationErrors() {
             UpdateJourneyRequestDto updateRequest = new UpdateJourneyRequestDto {
                 RowVersion = new byte[] { 1, 2, 3 },
                 Name = "Trip",
@@ -226,9 +226,9 @@ namespace Ptp.Business.Tests.Validators {
             Assert.That(updateEx!.FieldErrors.Any(error => error.Field == "id"), Is.True);
             Assert.That(updateEx.FieldErrors.Any(error => error.Field == "rowVersion"), Is.True);
 
-            BusinessValidationException? idVersionEx = Assert.Throws<BusinessValidationException>(
-                () => m_validator.ValidateIdAndRowVersion(0, Array.Empty<byte>(), new CultureInfo("en")));
-            Assert.That(idVersionEx!.FieldErrors.Count, Is.EqualTo(2));
+            BusinessValidationException? deleteEx = Assert.Throws<BusinessValidationException>(
+                () => m_validator.ValidateDelete(0, Array.Empty<byte>(), new CultureInfo("en")));
+            Assert.That(deleteEx!.FieldErrors.Count, Is.EqualTo(2));
 
             Assert.Throws<BusinessValidationException>(
                 () => m_validator.ValidateBulkDelete(new BulkDeleteJourneysRequestDto(), new CultureInfo("en")));

@@ -20,7 +20,7 @@ namespace Ptp.Business.Interfaces {
 
         void ValidateSearch(JourneySearchRequestDto request, CultureInfo culture);
 
-        void ValidateIdAndRowVersion(long journeyId, byte[]? rowVersion, CultureInfo culture);
+        void ValidateDelete(long journeyId, byte[]? rowVersion, CultureInfo culture);
 
         void ValidateBulkDelete(BulkDeleteJourneysRequestDto request, CultureInfo culture);
 

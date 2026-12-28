@@ -170,7 +170,7 @@ namespace Ptp.Business.Services {
             byte[]? expectedRowVersion,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
-            m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
+            m_journeyValidator.ValidateDelete(journeyId, expectedRowVersion, culture);
 
             Journey? journey = await m_journeyRepository.GetByIdAsync(journeyId, cancellationToken);
             if (journey == null) {

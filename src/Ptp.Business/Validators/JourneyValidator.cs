@@ -126,7 +126,7 @@ namespace Ptp.Business.Validators {
             }
         }
 
-        public void ValidateIdAndRowVersion(long journeyId, byte[]? rowVersion, CultureInfo culture) {
+        public void ValidateDelete(long journeyId, byte[]? rowVersion, CultureInfo culture) {
             List<FieldError> fieldErrors = new List<FieldError>();
 
             if (journeyId <= 0) {
