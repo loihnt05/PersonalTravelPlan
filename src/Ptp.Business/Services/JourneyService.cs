@@ -281,26 +281,20 @@ namespace Ptp.Business.Services {
         }
 
         private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
-            HashSet<long> targetIds = new HashSet<long>(requestedPlaceIds ?? new List<long>());
-            List<JourneyPlace> placesToRemove = journey.JourneyPlaces
-                .Where(existing => !targetIds.Contains(existing.PlaceId))
-                .ToList();
+            HashSet<long> targetIds = new HashSet<long>(requestedPlaceIds ?? Enumerable.Empty<long>());
 
-            foreach (JourneyPlace placeToRemove in placesToRemove) {
-                journey.JourneyPlaces.Remove(placeToRemove);
+            foreach (JourneyPlace existing in journey.JourneyPlaces.ToList()) {
+                bool isStillRequested = targetIds.Remove(existing.PlaceId);
+                if (!isStillRequested) {
+                    journey.JourneyPlaces.Remove(existing);
+                }
             }
 
-            HashSet<long> existingIds = new HashSet<long>(
-                journey.JourneyPlaces.Select(existing => existing.PlaceId));
-
             foreach (long placeId in targetIds) {
-                bool alreadyPresent = existingIds.Contains(placeId);
-                if (!alreadyPresent) {
-                    journey.JourneyPlaces.Add(new JourneyPlace {
-                        Journey = journey,
-                        PlaceId = placeId
-                    });
-                }
+                journey.JourneyPlaces.Add(new JourneyPlace {
+                    Journey = journey,
+                    PlaceId = placeId
+                });
             }
         }
 
