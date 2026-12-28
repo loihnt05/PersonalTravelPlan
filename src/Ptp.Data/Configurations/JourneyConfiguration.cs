@@ -26,8 +26,7 @@ namespace Ptp.Data.Configurations {
             builder.HasKey(journey => journey.Id);
 
             builder.Property(journey => journey.RowVersion)
-                .IsRowVersion()
-                .IsConcurrencyToken();
+                .IsRowVersion();
 
             builder.Property(journey => journey.CreatedAt)
                 .IsRequired()
