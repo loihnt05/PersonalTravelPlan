@@ -542,23 +542,8 @@ namespace Ptp.Business.Tests.Services {
         }
 
         [Test]
-        public void UpdateAsync_WhenRowVersionStaleBeforeSave_RollsBackAndThrowsConcurrentUpdateException() {
+        public void UpdateAsync_WhenDbUpdateConcurrencyOccurs_SetsOriginalRowVersionAndThrowsConcurrentUpdateException() {
             Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV2);
-            m_repositoryMock
-                .Setup(repository => repository.GetByIdWithPlacesAsync(5, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(tracked);
-
-            UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
-
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
-                async () => await m_service.UpdateAsync(5, request, new CultureInfo("en")));
-
-            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        }
-
-        [Test]
-        public void UpdateAsync_WhenDbUpdateConcurrencyOccurs_RollsBackAndThrowsConcurrentUpdateException() {
-            Journey tracked = CreateJourneyEntity(5, JourneyStatus.Planning, s_rowVersionV1);
             m_repositoryMock
                 .Setup(repository => repository.GetByIdWithPlacesAsync(5, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(tracked);
@@ -568,9 +553,15 @@ namespace Ptp.Business.Tests.Services {
 
             UpdateJourneyRequestDto request = CreateValidUpdateRequest(s_rowVersionV1);
 
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
+            ConcurrentUpdateException? ex = Assert.ThrowsAsync<ConcurrentUpdateException>(
                 async () => await m_service.UpdateAsync(5, request, new CultureInfo("en")));
 
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.EntityId, Is.EqualTo(5));
+            m_repositoryMock.Verify(
+                repo => repo.SetOriginalRowVersion(tracked, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
+                Times.Once);
+            m_repositoryMock.Verify(repo => repo.MarkModified(tracked), Times.Once);
             m_unitOfWorkMock.Verify(
                 unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -813,9 +804,8 @@ namespace Ptp.Business.Tests.Services {
         }
 
         [Test]
-        public void DeleteAsync_WhenNotFoundOrStaleVersionOrConcurrencyError_RollsBackAndThrowsSpecificException() {
+        public void DeleteAsync_WhenNotFoundOrConcurrencyError_ThrowsSpecificException() {
             string encodedV1 = RowVersionHelper.Encode(s_rowVersionV1);
-            string encodedV2 = RowVersionHelper.Encode(s_rowVersionV2);
 
             m_repositoryMock
                 .Setup(repository => repository.GetByIdAsync(10, It.IsAny<CancellationToken>()))
@@ -828,17 +818,19 @@ namespace Ptp.Business.Tests.Services {
             m_repositoryMock
                 .Setup(repository => repository.GetByIdAsync(11, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(planningV2);
-
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
-                async () => await m_service.DeleteAsync(11, encodedV1, new CultureInfo("en")));
-
             m_unitOfWorkMock
                 .Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new DbUpdateConcurrencyException("Delete race"));
+                .ThrowsAsync(new DbUpdateConcurrencyException("Delete conflict"));
 
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
-                async () => await m_service.DeleteAsync(11, encodedV2, new CultureInfo("en")));
+            ConcurrentUpdateException? ex = Assert.ThrowsAsync<ConcurrentUpdateException>(
+                async () => await m_service.DeleteAsync(11, encodedV1, new CultureInfo("en")));
 
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.EntityId, Is.EqualTo(11));
+            m_repositoryMock.Verify(
+                repo => repo.SetOriginalRowVersion(planningV2, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
+                Times.Once);
+            m_repositoryMock.Verify(repo => repo.Remove(planningV2), Times.Once);
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 

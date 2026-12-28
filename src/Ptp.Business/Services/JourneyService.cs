@@ -153,21 +153,15 @@ namespace Ptp.Business.Services {
             await m_journeyValidator.ValidateUpdateAsync(journeyId, request, culture, cancellationToken);
 
             Journey? journey = await m_journeyRepository.GetByIdWithPlacesAsync(journeyId, cancellationToken);
-
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            RowVersionHelper.TryDecode(request.RowVersion, out byte[] expectedRowVersion);
-            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedRowVersion);
-            if (!isRowVersionMatch) {
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-            }
-
+            byte[] expectedRowVersion = RowVersionHelper.Decode(request.RowVersion);
             m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
             m_mapper.Map(request, journey);
-            m_journeyRepository.MarkModified(journey);
             SyncJourneyPlaces(journey, request.PlaceIds);
+            m_journeyRepository.MarkModified(journey);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -182,24 +176,14 @@ namespace Ptp.Business.Services {
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
-            RowVersionHelper.TryDecode(expectedRowVersion, out byte[] expectedBytes);
+            byte[] expectedBytes = RowVersionHelper.Decode(expectedRowVersion);
 
             Journey? journey = await m_journeyRepository.GetByIdAsync(journeyId, cancellationToken);
-
             if (journey == null) {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, expectedBytes);
-            if (!isRowVersionMatch) {
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, journeyId);
-            }
-
-            bool isDeletableStatus = journey.Status == JourneyStatus.Planning;
-            if (!isDeletableStatus) {
-                throw new JourneyDeletionNotAllowedException(journeyId, journey.Status);
-            }
-
+            EnsureDeletableStatus(journey);
             m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
             m_journeyRepository.Remove(journey);
 
@@ -278,6 +262,12 @@ namespace Ptp.Business.Services {
                 DeletedIds = deletedIds,
                 DeletedCount = deletedIds.Count
             };
+        }
+
+        private static void EnsureDeletableStatus(Journey journey) {
+            if (journey.Status != JourneyStatus.Planning) {
+                throw new JourneyDeletionNotAllowedException(journey.Id, journey.Status);
+            }
         }
 
         private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {

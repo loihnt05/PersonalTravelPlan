@@ -40,6 +40,15 @@ namespace Ptp.Common.Helpers {
             }
         }
 
+        public static byte[] Decode(string? encodedRowVersion) {
+            bool isValid = TryDecode(encodedRowVersion, out byte[] rowVersion);
+            if (!isValid) {
+                throw new FormatException("Row version token is invalid.");
+            }
+
+            return rowVersion;
+        }
+
         public static bool AreEqual(byte[]? left, byte[]? right) {
             if (left == null || right == null) {
                 return false;
