@@ -9,7 +9,6 @@ using Ptp.Business.Interfaces;
 using Ptp.Common.Constants;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
-using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Data.Interfaces;
 
@@ -54,8 +53,7 @@ namespace Ptp.Business.Validators {
                 fieldErrors.Add(new FieldError("id", idMessage));
             }
 
-            bool isValidRowVersion = RowVersionHelper.TryDecode(request.RowVersion, out byte[] _);
-            if (!isValidRowVersion) {
+            if (!IsValidRowVersion(request.RowVersion)) {
                 string versionMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_VERSION_INVALID, culture);
                 fieldErrors.Add(new FieldError("rowVersion", versionMessage));
             }
@@ -128,7 +126,7 @@ namespace Ptp.Business.Validators {
             }
         }
 
-        public void ValidateIdAndRowVersion(long journeyId, string? rowVersion, CultureInfo culture) {
+        public void ValidateIdAndRowVersion(long journeyId, byte[]? rowVersion, CultureInfo culture) {
             List<FieldError> fieldErrors = new List<FieldError>();
 
             if (journeyId <= 0) {
@@ -136,8 +134,7 @@ namespace Ptp.Business.Validators {
                 fieldErrors.Add(new FieldError("id", idMessage));
             }
 
-            bool isValidRowVersion = RowVersionHelper.TryDecode(rowVersion, out byte[] _);
-            if (!isValidRowVersion) {
+            if (!IsValidRowVersion(rowVersion)) {
                 string versionMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_VERSION_INVALID, culture);
                 fieldErrors.Add(new FieldError("rowVersion", versionMessage));
             }
@@ -178,8 +175,7 @@ namespace Ptp.Business.Validators {
                     }
                 }
 
-                bool isValidRowVersion = RowVersionHelper.TryDecode(item.RowVersion, out byte[] _);
-                if (!isValidRowVersion) {
+                if (!IsValidRowVersion(item.RowVersion)) {
                     string versionMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_VERSION_INVALID, culture);
                     fieldErrors.Add(new FieldError($"items[{itemIndex}].rowVersion", versionMessage));
                 }
@@ -194,6 +190,10 @@ namespace Ptp.Business.Validators {
                     fieldErrors[0].Message,
                     fieldErrors);
             }
+        }
+
+        private static bool IsValidRowVersion(byte[]? rowVersion) {
+            return rowVersion != null && rowVersion.Length == ValidationConstants.ROW_VERSION_BYTE_LENGTH;
         }
 
         private async Task ValidateUpsertFieldsAsync(

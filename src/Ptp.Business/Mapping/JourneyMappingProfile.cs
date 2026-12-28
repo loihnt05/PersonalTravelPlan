@@ -4,7 +4,6 @@ using System.Linq;
 using AutoMapper;
 using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Dtos.Reference;
-using Ptp.Common.Helpers;
 using Ptp.Data.Entities;
 
 namespace Ptp.Business.Mapping {
@@ -49,9 +48,6 @@ namespace Ptp.Business.Mapping {
 
         private void ConfigureEntityToResponseMaps() {
             CreateMap<Journey, JourneyListItemDto>()
-                .ForMember(
-                    destination => destination.RowVersion,
-                    options => options.MapFrom(source => RowVersionHelper.Encode(source.RowVersion)))
                 .ForMember(
                     destination => destination.CountryName,
                     options => options.MapFrom((source, _, _, context) => ResolveCountryName(source, context)))

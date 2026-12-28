@@ -20,7 +20,6 @@ using Ptp.Business.Validators;
 using Ptp.Common.Constants;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
-using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Common.Localization;
 using Ptp.Data.Context;
@@ -509,7 +508,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public void UpdateAsync_BR011_WhenBusinessRulesOrRowVersionInvalid_ThrowsValidationWithoutStartingTransaction() {
             UpdateJourneyRequestDto invalidRequest = CreateValidUpdateRequest(s_rowVersionV1);
-            invalidRequest.RowVersion = "not-valid-base64";
+            invalidRequest.RowVersion = new byte[] { 1, 2, 3 };
             invalidRequest.Name = string.Empty;
             invalidRequest.StartDate = new DateOnly(2026, 8, 10);
             invalidRequest.EndDate = new DateOnly(2026, 8, 5);
@@ -689,7 +688,7 @@ namespace Ptp.Business.Tests.Services {
             Assert.That(result.Items[1].Status, Is.EqualTo("InProgress"));
             Assert.That(result.Items[1].StatusLabel, Is.EqualTo("En cours"));
             Assert.That(result.Items[1].CurrencyCode, Is.EqualTo("EUR"));
-            Assert.That(result.Items[1].RowVersion, Is.EqualTo(RowVersionHelper.Encode(s_rowVersionV1)));
+            Assert.That(result.Items[1].RowVersion, Is.EqualTo(s_rowVersionV1));
         }
 
         [Test]
@@ -766,7 +765,7 @@ namespace Ptp.Business.Tests.Services {
 
             DeleteResultDto result = await m_service.DeleteAsync(
                 15,
-                RowVersionHelper.Encode(s_rowVersionV1),
+                s_rowVersionV1,
                 new CultureInfo("en"));
 
             Assert.That(result.DeletedIds, Is.EqualTo(new long[] { 15 }));
@@ -793,7 +792,7 @@ namespace Ptp.Business.Tests.Services {
             JourneyDeletionNotAllowedException? ex = Assert.ThrowsAsync<JourneyDeletionNotAllowedException>(
                 async () => await m_service.DeleteAsync(
                     16,
-                    RowVersionHelper.Encode(s_rowVersionV1),
+                    s_rowVersionV1,
                     new CultureInfo("en")));
 
             Assert.That(ex, Is.Not.Null);
@@ -805,14 +804,12 @@ namespace Ptp.Business.Tests.Services {
 
         [Test]
         public void DeleteAsync_WhenNotFoundOrConcurrencyError_ThrowsSpecificException() {
-            string encodedV1 = RowVersionHelper.Encode(s_rowVersionV1);
-
             m_repositoryMock
                 .Setup(repository => repository.GetByIdAsync(10, It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Journey?)null);
 
             Assert.ThrowsAsync<JourneyNotFoundException>(
-                async () => await m_service.DeleteAsync(10, encodedV1, new CultureInfo("en")));
+                async () => await m_service.DeleteAsync(10, s_rowVersionV1, new CultureInfo("en")));
 
             Journey planningV2 = CreateJourneyEntity(11, JourneyStatus.Planning, s_rowVersionV2);
             m_repositoryMock
@@ -823,7 +820,7 @@ namespace Ptp.Business.Tests.Services {
                 .ThrowsAsync(new DbUpdateConcurrencyException("Delete conflict"));
 
             ConcurrentUpdateException? ex = Assert.ThrowsAsync<ConcurrentUpdateException>(
-                async () => await m_service.DeleteAsync(11, encodedV1, new CultureInfo("en")));
+                async () => await m_service.DeleteAsync(11, s_rowVersionV1, new CultureInfo("en")));
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.EntityId, Is.EqualTo(11));
@@ -837,7 +834,7 @@ namespace Ptp.Business.Tests.Services {
         [Test]
         public void DeleteAsync_WhenIdOrRowVersionInvalid_ThrowsValidationWithoutStartingTransaction() {
             BusinessValidationException? ex = Assert.ThrowsAsync<BusinessValidationException>(
-                async () => await m_service.DeleteAsync(0, "invalid-token", new CultureInfo("en")));
+                async () => await m_service.DeleteAsync(0, new byte[] { 1, 2, 3 }, new CultureInfo("en")));
 
             Assert.That(ex, Is.Not.Null);
             Assert.That(ex!.FieldErrors.Any(error => error.Field == "id"), Is.True);
@@ -859,8 +856,8 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 2, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 },
+                    new DeleteJourneyItemDto { Id = 2, RowVersion = s_rowVersionV2 }
                 }
             };
 
@@ -894,8 +891,8 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 2, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 },
+                    new DeleteJourneyItemDto { Id = 2, RowVersion = s_rowVersionV2 }
                 }
             };
 
@@ -920,8 +917,8 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto missingRequest = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 99, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 },
+                    new DeleteJourneyItemDto { Id = 99, RowVersion = s_rowVersionV2 }
                 }
             };
 
@@ -963,8 +960,8 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 2, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 },
+                    new DeleteJourneyItemDto { Id = 2, RowVersion = s_rowVersionV2 }
                 }
             };
 
@@ -999,7 +996,7 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 }
                 }
             };
 
@@ -1020,7 +1017,7 @@ namespace Ptp.Business.Tests.Services {
 
             BulkDeleteJourneysRequestDto invalidItemRequest = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = -1, RowVersion = "bad-token" }
+                    new DeleteJourneyItemDto { Id = -1, RowVersion = new byte[] { 1, 2, 3 } }
                 }
             };
 
@@ -1036,8 +1033,8 @@ namespace Ptp.Business.Tests.Services {
         public void BulkDeleteAsync_WhenDuplicateIdsWithConflictingRowVersions_ThrowsValidationWithoutTransaction() {
             BulkDeleteJourneysRequestDto duplicateRequest = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV1 },
+                    new DeleteJourneyItemDto { Id = 1, RowVersion = s_rowVersionV2 }
                 }
             };
 
@@ -1070,7 +1067,7 @@ namespace Ptp.Business.Tests.Services {
 
         private static UpdateJourneyRequestDto CreateValidUpdateRequest(byte[] rowVersion) {
             return new UpdateJourneyRequestDto {
-                RowVersion = RowVersionHelper.Encode(rowVersion),
+                RowVersion = rowVersion,
                 Name = "Updated travel",
                 Description = "Updated description",
                 CountryId = 1,

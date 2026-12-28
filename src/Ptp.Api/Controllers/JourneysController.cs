@@ -93,11 +93,11 @@ namespace Ptp.Api.Controllers {
         [ProducesResponseType(typeof(ApiResponse<DeleteResultDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> DeleteAsync(
             long id,
-            [FromQuery] string? rowVersion,
+            [FromQuery] byte[]? rowVersion,
             CancellationToken cancellationToken) {
             DeleteResultDto data = await m_journeyService.DeleteAsync(
                 id,
-                rowVersion ?? string.Empty,
+                rowVersion,
                 CurrentCulture,
                 cancellationToken);
             return OkResponse(data, LocalizationKeys.RESPONSE_JOURNEY_DELETED);

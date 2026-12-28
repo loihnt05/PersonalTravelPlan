@@ -9,10 +9,10 @@ namespace Ptp.Business.Dtos.Common {
             set;
         }
 
-        public string RowVersion {
+        public byte[] RowVersion {
             get;
             set;
-        } = string.Empty;
+        } = Array.Empty<byte>();
 
         public DateTime CreatedAt {
             get;

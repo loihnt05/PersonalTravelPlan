@@ -11,6 +11,7 @@ namespace Ptp.Common.Constants {
         public const int MAX_CURRENCY_NAME_LENGTH = 100;
         public const int MAX_CURRENCY_SYMBOL_LENGTH = 10;
         public const int MAX_STATUS_LENGTH = 20;
+        public const int ROW_VERSION_BYTE_LENGTH = 8;
         public const int AMOUNT_PRECISION = 18;
         public const int AMOUNT_SCALE = 2;
         public const int MIN_DURATION_VALUE = 1;

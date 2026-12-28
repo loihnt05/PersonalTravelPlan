@@ -31,7 +31,7 @@ namespace Ptp.Business.Interfaces {
 
         Task<DeleteResultDto> DeleteAsync(
             long journeyId,
-            string expectedRowVersion,
+            byte[]? expectedRowVersion,
             CultureInfo culture,
             CancellationToken cancellationToken = default);
 

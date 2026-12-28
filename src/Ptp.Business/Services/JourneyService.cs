@@ -15,7 +15,6 @@ using Ptp.Business.Options;
 using Ptp.Common.Constants;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
-using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Data.Entities;
 using Ptp.Data.Interfaces;
@@ -157,8 +156,7 @@ namespace Ptp.Business.Services {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            byte[] expectedRowVersion = RowVersionHelper.Decode(request.RowVersion);
-            m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion);
+            m_journeyRepository.SetOriginalRowVersion(journey, request.RowVersion!);
             m_mapper.Map(request, journey);
             SyncJourneyPlaces(journey, request.PlaceIds);
 
@@ -171,11 +169,10 @@ namespace Ptp.Business.Services {
 
         public async Task<DeleteResultDto> DeleteAsync(
             long journeyId,
-            string expectedRowVersion,
+            byte[]? expectedRowVersion,
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateIdAndRowVersion(journeyId, expectedRowVersion, culture);
-            byte[] expectedBytes = RowVersionHelper.Decode(expectedRowVersion);
 
             Journey? journey = await m_journeyRepository.GetByIdAsync(journeyId, cancellationToken);
             if (journey == null) {
@@ -183,7 +180,7 @@ namespace Ptp.Business.Services {
             }
 
             EnsureDeletableStatus(journey);
-            m_journeyRepository.SetOriginalRowVersion(journey, expectedBytes);
+            m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion!);
             m_journeyRepository.Remove(journey);
 
             try {
@@ -206,7 +203,7 @@ namespace Ptp.Business.Services {
 
             Dictionary<long, byte[]> expectedVersionsById = request.Items.ToDictionary(
                 item => item.Id,
-                item => RowVersionHelper.Decode(item.RowVersion));
+                item => item.RowVersion!);
 
             List<long> journeyIds = expectedVersionsById.Keys.ToList();
             IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(journeyIds, cancellationToken);
