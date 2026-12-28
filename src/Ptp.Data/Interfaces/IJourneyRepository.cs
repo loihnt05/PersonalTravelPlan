@@ -26,11 +26,9 @@ namespace Ptp.Data.Interfaces {
 
         Task AddAsync(Journey journey, CancellationToken cancellationToken = default);
 
-        void SetOriginalRowVersion(Journey journey, byte[] expectedRowVersion);
+        void Update(Journey journey, byte[] expectedRowVersion);
 
-        void Remove(Journey journey);
-
-        void RemoveRange(IEnumerable<Journey> journeys);
+        void Remove(Journey journey, byte[] expectedRowVersion);
 
         #endregion Methods
     }

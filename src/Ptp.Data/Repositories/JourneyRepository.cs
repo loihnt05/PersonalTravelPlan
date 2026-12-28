@@ -85,16 +85,13 @@ namespace Ptp.Data.Repositories {
             await m_dbContext.Journeys.AddAsync(journey, cancellationToken);
         }
 
-        public void SetOriginalRowVersion(Journey journey, byte[] expectedRowVersion) {
+        public void Update(Journey journey, byte[] expectedRowVersion) {
             m_dbContext.Entry(journey).Property(entity => entity.RowVersion).OriginalValue = expectedRowVersion;
         }
 
-        public void Remove(Journey journey) {
+        public void Remove(Journey journey, byte[] expectedRowVersion) {
+            m_dbContext.Entry(journey).Property(entity => entity.RowVersion).OriginalValue = expectedRowVersion;
             m_dbContext.Journeys.Remove(journey);
-        }
-
-        public void RemoveRange(IEnumerable<Journey> journeys) {
-            m_dbContext.Journeys.RemoveRange(journeys);
         }
 
         #endregion Methods

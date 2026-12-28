@@ -34,16 +34,29 @@ namespace Ptp.Business.Tests.Data {
         }
 
         [Test]
-        public void SetOriginalRowVersion_OverridesOriginalValueForOptimisticConcurrency() {
+        public void Update_OverridesOriginalRowVersionForOptimisticConcurrency() {
             using PtpDbContext dbContext = CreateDbContext();
             JourneyRepository repository = new JourneyRepository(dbContext);
             Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV2);
 
-            repository.SetOriginalRowVersion(journey, s_rowVersionV1);
+            repository.Update(journey, s_rowVersionV1);
 
             PropertyEntry<Journey, byte[]> property = dbContext.Entry(journey).Property(entity => entity.RowVersion);
             Assert.That(property.OriginalValue, Is.EqualTo(s_rowVersionV1));
             Assert.That(property.CurrentValue, Is.EqualTo(s_rowVersionV2));
+        }
+
+        [Test]
+        public void Remove_OverridesOriginalRowVersionAndMarksEntityDeleted() {
+            using PtpDbContext dbContext = CreateDbContext();
+            JourneyRepository repository = new JourneyRepository(dbContext);
+            Journey journey = CreateTrackedJourney(dbContext, s_rowVersionV2);
+
+            repository.Remove(journey, s_rowVersionV1);
+
+            EntityEntry<Journey> entry = dbContext.Entry(journey);
+            Assert.That(entry.State, Is.EqualTo(EntityState.Deleted));
+            Assert.That(entry.Property(entity => entity.RowVersion).OriginalValue, Is.EqualTo(s_rowVersionV1));
         }
 
         [Test]

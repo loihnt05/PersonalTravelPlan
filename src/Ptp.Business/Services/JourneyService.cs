@@ -156,9 +156,9 @@ namespace Ptp.Business.Services {
                 throw new JourneyNotFoundException(journeyId);
             }
 
-            m_journeyRepository.SetOriginalRowVersion(journey, request.RowVersion!);
             m_mapper.Map(request, journey);
             SyncJourneyPlaces(journey, request.PlaceIds);
+            m_journeyRepository.Update(journey, request.RowVersion!);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -180,8 +180,7 @@ namespace Ptp.Business.Services {
             }
 
             EnsureDeletableStatus(journey);
-            m_journeyRepository.SetOriginalRowVersion(journey, expectedRowVersion!);
-            m_journeyRepository.Remove(journey);
+            m_journeyRepository.Remove(journey, expectedRowVersion!);
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -209,16 +208,17 @@ namespace Ptp.Business.Services {
             IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(journeyIds, cancellationToken);
             Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
 
-            foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
-                if (!journeysById.TryGetValue(entry.Key, out Journey? journey)) {
-                    throw new JourneyNotFoundException(entry.Key);
+            foreach (long journeyId in journeyIds) {
+                if (!journeysById.TryGetValue(journeyId, out Journey? journey)) {
+                    throw new JourneyNotFoundException(journeyId);
                 }
 
                 EnsureDeletableStatus(journey);
-                m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
             }
 
-            m_journeyRepository.RemoveRange(journeys);
+            foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
+                m_journeyRepository.Remove(journeysById[entry.Key], entry.Value);
+            }
 
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
