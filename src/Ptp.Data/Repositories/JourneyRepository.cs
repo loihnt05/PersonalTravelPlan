@@ -90,7 +90,7 @@ namespace Ptp.Data.Repositories {
         }
 
         public void MarkModified(Journey journey) {
-            m_dbContext.Entry(journey).Property(entity => entity.Name).IsModified = true;
+            m_dbContext.Entry(journey).Property(entity => entity.UpdatedAt).IsModified = true;
         }
 
         public void Remove(Journey journey) {
