@@ -136,7 +136,6 @@ namespace Ptp.Business.Services {
             await m_journeyValidator.ValidateCreateAsync(request, culture, cancellationToken);
 
             Journey journey = m_mapper.Map<Journey>(request);
-            SyncJourneyPlaces(journey, request.PlaceIds);
 
             await m_journeyRepository.AddAsync(journey, cancellationToken);
             await m_unitOfWork.SaveChangesAsync(cancellationToken);
@@ -157,7 +156,6 @@ namespace Ptp.Business.Services {
             }
 
             m_mapper.Map(request, journey);
-            SyncJourneyPlaces(journey, request.PlaceIds);
             m_journeyRepository.Update(journey, request.RowVersion!);
 
             try {
@@ -252,24 +250,6 @@ namespace Ptp.Business.Services {
                 .FirstOrDefault();
 
             return conflictedId > 0 ? conflictedId : fallbackJourneyId;
-        }
-
-        private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
-            HashSet<long> targetIds = new HashSet<long>(requestedPlaceIds ?? Enumerable.Empty<long>());
-
-            foreach (JourneyPlace existing in journey.JourneyPlaces.ToList()) {
-                bool isStillRequested = targetIds.Remove(existing.PlaceId);
-                if (!isStillRequested) {
-                    journey.JourneyPlaces.Remove(existing);
-                }
-            }
-
-            foreach (long placeId in targetIds) {
-                journey.JourneyPlaces.Add(new JourneyPlace {
-                    Journey = journey,
-                    PlaceId = placeId
-                });
-            }
         }
 
         private static IQueryable<Journey> ApplyFilters(IQueryable<Journey> query, JourneySearchRequestDto request) {

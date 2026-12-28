@@ -40,7 +40,8 @@ namespace Ptp.Business.Mapping {
                     options => options.MapFrom(source => source.StartDate!.Value))
                 .ForMember(
                     destination => destination.Status,
-                    options => options.MapFrom(source => source.Status!.Value));
+                    options => options.MapFrom(source => source.Status!.Value))
+                .AfterMap((source, destination) => destination.SyncPlaces(source.PlaceIds));
 
             CreateMap<UpdateJourneyRequestDto, Journey>()
                 .IncludeBase<CreateJourneyRequestDto, Journey>();
