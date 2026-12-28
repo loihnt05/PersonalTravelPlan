@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
@@ -22,6 +23,7 @@ using Ptp.Common.Exceptions;
 using Ptp.Common.Helpers;
 using Ptp.Common.Interfaces;
 using Ptp.Common.Localization;
+using Ptp.Data.Context;
 using Ptp.Data.Entities;
 using Ptp.Data.Interfaces;
 
@@ -910,7 +912,7 @@ namespace Ptp.Business.Tests.Services {
         }
 
         [Test]
-        public void BulkDeleteAsync_BR022_WhenAnyJourneyMissingOrRowVersionStale_RollsBackAllAndDeletesNone() {
+        public void BulkDeleteAsync_BR022_WhenAnyJourneyMissing_ThrowsNotFoundAndDeletesNone() {
             Journey journey1 = CreateJourneyEntity(1, JourneyStatus.Planning, s_rowVersionV1);
             m_repositoryMock
                 .Setup(repository => repository.GetByIdsAsync(
@@ -927,31 +929,66 @@ namespace Ptp.Business.Tests.Services {
 
             JourneyNotFoundException? notFoundEx = Assert.ThrowsAsync<JourneyNotFoundException>(
                 async () => await m_service.BulkDeleteAsync(missingRequest, new CultureInfo("en")));
-            Assert.That(notFoundEx!.JourneyId, Is.EqualTo(99));
 
+            Assert.That(notFoundEx, Is.Not.Null);
+            Assert.That(notFoundEx!.JourneyId, Is.EqualTo(99));
+            m_repositoryMock.Verify(repo => repo.RemoveRange(It.IsAny<IEnumerable<Journey>>()), Times.Never);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public void BulkDeleteAsync_WhenDbUpdateConcurrencyOccursWithEntry_ResolvesExactConflictedEntityId() {
+            Journey journey1 = CreateJourneyEntity(1, JourneyStatus.Planning, s_rowVersionV1);
             Journey staleJourney2 = CreateJourneyEntity(2, JourneyStatus.Planning, s_rowVersionV3);
+            List<Journey> foundJourneys = new List<Journey> { journey1, staleJourney2 };
+
             m_repositoryMock
                 .Setup(repository => repository.GetByIdsAsync(
                     It.IsAny<IReadOnlyCollection<long>>(),
                     It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<Journey> { journey1, staleJourney2 });
+                .ReturnsAsync(foundJourneys);
 
-            BulkDeleteJourneysRequestDto staleRequest = new BulkDeleteJourneysRequestDto {
+            DbContextOptions<PtpDbContext> options = new DbContextOptionsBuilder<PtpDbContext>()
+                .UseSqlServer("Server=(localdb)\\mssqllocaldb;Database=PtpUnitTest;")
+                .Options;
+            using PtpDbContext dbContext = new PtpDbContext(options);
+            Mock<IUpdateEntry> conflictedEntryMock = new Mock<IUpdateEntry>();
+            conflictedEntryMock
+                .Setup(entry => entry.ToEntityEntry())
+                .Returns(dbContext.Entry(staleJourney2));
+
+            m_unitOfWorkMock
+                .Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new DbUpdateConcurrencyException(
+                    "Bulk delete conflict",
+                    new IUpdateEntry[] { conflictedEntryMock.Object }));
+
+            BulkDeleteJourneysRequestDto request = new BulkDeleteJourneysRequestDto {
                 Items = new List<DeleteJourneyItemDto> {
                     new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
                     new DeleteJourneyItemDto { Id = 2, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
                 }
             };
 
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
-                async () => await m_service.BulkDeleteAsync(staleRequest, new CultureInfo("en")));
+            ConcurrentUpdateException? ex = Assert.ThrowsAsync<ConcurrentUpdateException>(
+                async () => await m_service.BulkDeleteAsync(request, new CultureInfo("en")));
 
-            m_repositoryMock.Verify(repo => repo.RemoveRange(It.IsAny<IEnumerable<Journey>>()), Times.Never);
-            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.EntityId, Is.EqualTo(2));
+            m_repositoryMock.Verify(
+                repo => repo.SetOriginalRowVersion(journey1, It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV1))),
+                Times.Once);
+            m_repositoryMock.Verify(
+                repo => repo.SetOriginalRowVersion(
+                    staleJourney2,
+                    It.Is<byte[]>(rv => rv.SequenceEqual(s_rowVersionV2))),
+                Times.Once);
+            m_repositoryMock.Verify(repo => repo.RemoveRange(foundJourneys), Times.Once);
+            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
-        public void BulkDeleteAsync_WhenDbUpdateConcurrencyOccurs_RollsBackAndThrowsConcurrentUpdateException() {
+        public void BulkDeleteAsync_WhenDbUpdateConcurrencyOccursWithoutEntries_FallsBackToFirstRequestedId() {
             Journey journey1 = CreateJourneyEntity(1, JourneyStatus.Planning, s_rowVersionV1);
             m_repositoryMock
                 .Setup(repository => repository.GetByIdsAsync(
@@ -968,9 +1005,11 @@ namespace Ptp.Business.Tests.Services {
                 }
             };
 
-            Assert.ThrowsAsync<ConcurrentUpdateException>(
+            ConcurrentUpdateException? ex = Assert.ThrowsAsync<ConcurrentUpdateException>(
                 async () => await m_service.BulkDeleteAsync(request, new CultureInfo("en")));
 
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.EntityId, Is.EqualTo(1));
             m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -1013,37 +1052,6 @@ namespace Ptp.Business.Tests.Services {
             m_repositoryMock.Verify(
                 repo => repo.GetByIdsAsync(It.IsAny<IReadOnlyCollection<long>>(), It.IsAny<CancellationToken>()),
                 Times.Never);
-        }
-
-        [Test]
-        public void BulkDeleteAsync_WhenValidatorBypassedAndDuplicateIdsExist_ThrowsValidationDefensively() {
-            Mock<IJourneyValidator> passthroughValidator = new Mock<IJourneyValidator>();
-            IOptions<SearchOptions> searchOptions = Microsoft.Extensions.Options.Options.Create(new SearchOptions {
-                DefaultPageSize = 5,
-                MaxPageSize = 50,
-                MaxSearchRows = 300
-            });
-            JourneyService serviceWithMockValidator = new JourneyService(
-                m_repositoryMock.Object,
-                m_unitOfWorkMock.Object,
-                passthroughValidator.Object,
-                m_localizer,
-                m_mapper,
-                searchOptions);
-
-            BulkDeleteJourneysRequestDto duplicateRequest = new BulkDeleteJourneysRequestDto {
-                Items = new List<DeleteJourneyItemDto> {
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV1) },
-                    new DeleteJourneyItemDto { Id = 1, RowVersion = RowVersionHelper.Encode(s_rowVersionV2) }
-                }
-            };
-
-            BusinessValidationException? ex = Assert.ThrowsAsync<BusinessValidationException>(
-                async () => await serviceWithMockValidator.BulkDeleteAsync(duplicateRequest, new CultureInfo("en")));
-
-            Assert.That(ex, Is.Not.Null);
-            Assert.That(ex!.FieldErrors.Any(error => error.Field == "items[1].id"), Is.True);
-            m_unitOfWorkMock.Verify(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         private static CreateJourneyRequestDto CreateValidCreateRequest() {

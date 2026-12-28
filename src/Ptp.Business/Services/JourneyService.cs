@@ -204,47 +204,21 @@ namespace Ptp.Business.Services {
             CultureInfo culture,
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateBulkDelete(request, culture);
-            List<DeleteJourneyItemDto> items = request.Items;
 
-            Dictionary<long, byte[]> expectedVersionsById = new Dictionary<long, byte[]>();
-            int itemIndex = 0;
-            foreach (DeleteJourneyItemDto item in items) {
-                RowVersionHelper.TryDecode(item.RowVersion, out byte[] decodedBytes);
-                bool isAdded = expectedVersionsById.TryAdd(item.Id, decodedBytes);
-                if (!isAdded) {
-                    string duplicateMessage = m_localizer.GetText(LocalizationKeys.VALIDATION_DUPLICATE_ID, culture);
-                    FieldError duplicateError = new FieldError($"items[{itemIndex}].id", duplicateMessage);
-                    throw new BusinessValidationException(
-                        LocalizationKeys.VALIDATION_DUPLICATE_ID,
-                        duplicateMessage,
-                        new FieldError[] { duplicateError });
-                }
+            Dictionary<long, byte[]> expectedVersionsById = request.Items.ToDictionary(
+                item => item.Id,
+                item => RowVersionHelper.Decode(item.RowVersion));
 
-                itemIndex++;
-            }
-
-            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(
-                expectedVersionsById.Keys.ToList(),
-                cancellationToken);
-
+            List<long> journeyIds = expectedVersionsById.Keys.ToList();
+            IReadOnlyList<Journey> journeys = await m_journeyRepository.GetByIdsAsync(journeyIds, cancellationToken);
             Dictionary<long, Journey> journeysById = journeys.ToDictionary(journey => journey.Id);
 
             foreach (KeyValuePair<long, byte[]> entry in expectedVersionsById) {
-                bool exists = journeysById.TryGetValue(entry.Key, out Journey? journey);
-                if (!exists || journey == null) {
+                if (!journeysById.TryGetValue(entry.Key, out Journey? journey)) {
                     throw new JourneyNotFoundException(entry.Key);
                 }
 
-                bool isRowVersionMatch = RowVersionHelper.AreEqual(journey.RowVersion, entry.Value);
-                if (!isRowVersionMatch) {
-                    throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, entry.Key);
-                }
-
-                bool isDeletable = journey.Status == JourneyStatus.Planning;
-                if (!isDeletable) {
-                    throw new JourneyDeletionNotAllowedException(entry.Key, journey.Status);
-                }
-
+                EnsureDeletableStatus(journey);
                 m_journeyRepository.SetOriginalRowVersion(journey, entry.Value);
             }
 
@@ -253,14 +227,13 @@ namespace Ptp.Business.Services {
             try {
                 await m_unitOfWork.SaveChangesAsync(cancellationToken);
             } catch (DbUpdateConcurrencyException concurrencyException) {
-                long firstId = expectedVersionsById.Keys.First();
-                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, firstId, concurrencyException);
+                long conflictedId = ResolveConflictedJourneyId(concurrencyException, journeyIds[0]);
+                throw new ConcurrentUpdateException(JOURNEY_ENTITY_NAME, conflictedId, concurrencyException);
             }
 
-            List<long> deletedIds = expectedVersionsById.Keys.ToList();
             return new DeleteResultDto {
-                DeletedIds = deletedIds,
-                DeletedCount = deletedIds.Count
+                DeletedIds = journeyIds,
+                DeletedCount = journeyIds.Count
             };
         }
 
@@ -268,6 +241,18 @@ namespace Ptp.Business.Services {
             if (journey.Status != JourneyStatus.Planning) {
                 throw new JourneyDeletionNotAllowedException(journey.Id, journey.Status);
             }
+        }
+
+        private static long ResolveConflictedJourneyId(
+            DbUpdateConcurrencyException concurrencyException,
+            long fallbackJourneyId) {
+            long conflictedId = concurrencyException.Entries
+                .Select(entry => entry.Entity)
+                .OfType<Journey>()
+                .Select(journey => journey.Id)
+                .FirstOrDefault();
+
+            return conflictedId > 0 ? conflictedId : fallbackJourneyId;
         }
 
         private static void SyncJourneyPlaces(Journey journey, List<long>? requestedPlaceIds) {
