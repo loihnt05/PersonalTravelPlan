@@ -12,6 +12,7 @@ using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
 using Ptp.Business.Mapping;
 using Ptp.Business.Options;
+using Ptp.Business.Pagination;
 using Ptp.Common.Constants;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
@@ -62,42 +63,22 @@ namespace Ptp.Business.Services {
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateSearch(request, culture);
 
-            int page = request.Page.HasValue && request.Page.Value > 0 ? request.Page.Value : 1;
-            int requestedPageSize = request.PageSize.HasValue && request.PageSize.Value > 0
-                ? request.PageSize.Value
-                : m_searchOptions.DefaultPageSize;
-            int pageSize = Math.Min(requestedPageSize, m_searchOptions.MaxPageSize);
-            bool useFrenchNames = m_localizer.IsFrench(culture);
-
             IQueryable<Journey> filteredQuery = ApplyFilters(m_journeyRepository.GetQueryable(), request);
             int totalCount = await m_journeyRepository.CountAsync(filteredQuery, cancellationToken);
 
-            bool isLimitReached = totalCount > m_searchOptions.MaxSearchRows;
-            int effectiveTotalCount = isLimitReached ? m_searchOptions.MaxSearchRows : totalCount;
-            int totalPages = effectiveTotalCount == 0
-                ? 0
-                : (int)Math.Ceiling(effectiveTotalCount / (double)pageSize);
-
-            long skipCountLong = ((long)page - 1L) * pageSize;
-            if (effectiveTotalCount <= 0 || skipCountLong >= effectiveTotalCount) {
-                return new PagedResultDto<JourneyListItemDto> {
-                    Items = Array.Empty<JourneyListItemDto>(),
-                    Page = page,
-                    PageSize = pageSize,
-                    TotalCount = totalCount,
-                    EffectiveTotalCount = effectiveTotalCount,
-                    TotalPages = totalPages,
-                    IsLimitReached = isLimitReached
-                };
+            PaginationWindow pagination = PaginationWindow.Create(
+                request.Page,
+                request.PageSize,
+                totalCount,
+                m_searchOptions);
+            if (!pagination.HasItems) {
+                return pagination.ToEmptyResult<JourneyListItemDto>();
             }
 
-            int skipCount = (int)skipCountLong;
-            int remainingRows = effectiveTotalCount - skipCount;
-            int takeCount = Math.Min(pageSize, remainingRows);
-
+            bool useFrenchNames = m_localizer.IsFrench(culture);
             IQueryable<Journey> pagedQuery = ApplySorting(filteredQuery, request, useFrenchNames)
-                .Skip(skipCount)
-                .Take(takeCount);
+                .Skip(pagination.SkipCount)
+                .Take(pagination.TakeCount);
 
             IReadOnlyList<Journey> journeys = await m_journeyRepository.ToListAsync(pagedQuery, cancellationToken);
             List<JourneyListItemDto> mappedItems = m_mapper.MapWithLocalization<List<JourneyListItemDto>>(
@@ -105,15 +86,7 @@ namespace Ptp.Business.Services {
                 culture,
                 m_localizer);
 
-            return new PagedResultDto<JourneyListItemDto> {
-                Items = mappedItems,
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = totalCount,
-                EffectiveTotalCount = effectiveTotalCount,
-                TotalPages = totalPages,
-                IsLimitReached = isLimitReached
-            };
+            return pagination.ToPagedResult(mappedItems);
         }
 
         public async Task<JourneyDetailDto> GetByIdAsync(
