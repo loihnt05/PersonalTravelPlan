@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -12,7 +11,8 @@ using Ptp.Business.Dtos.Journeys;
 using Ptp.Business.Interfaces;
 using Ptp.Business.Mapping;
 using Ptp.Business.Options;
-using Ptp.Common.Constants;
+using Ptp.Business.Pagination;
+using Ptp.Business.Queries;
 using Ptp.Common.Enums;
 using Ptp.Common.Exceptions;
 using Ptp.Common.Interfaces;
@@ -24,7 +24,6 @@ namespace Ptp.Business.Services {
         #region Fields
 
         private const string JOURNEY_ENTITY_NAME = "Journey";
-        private const string DESCENDING_DIRECTION = "desc";
 
         private readonly IJourneyRepository m_journeyRepository;
         private readonly IUnitOfWork m_unitOfWork;
@@ -62,42 +61,23 @@ namespace Ptp.Business.Services {
             CancellationToken cancellationToken = default) {
             m_journeyValidator.ValidateSearch(request, culture);
 
-            int page = request.Page.HasValue && request.Page.Value > 0 ? request.Page.Value : 1;
-            int requestedPageSize = request.PageSize.HasValue && request.PageSize.Value > 0
-                ? request.PageSize.Value
-                : m_searchOptions.DefaultPageSize;
-            int pageSize = Math.Min(requestedPageSize, m_searchOptions.MaxPageSize);
-            bool useFrenchNames = m_localizer.IsFrench(culture);
-
-            IQueryable<Journey> filteredQuery = ApplyFilters(m_journeyRepository.GetQueryable(), request);
+            IQueryable<Journey> filteredQuery = m_journeyRepository.GetQueryable().ApplyFilters(request);
             int totalCount = await m_journeyRepository.CountAsync(filteredQuery, cancellationToken);
 
-            bool isLimitReached = totalCount > m_searchOptions.MaxSearchRows;
-            int effectiveTotalCount = isLimitReached ? m_searchOptions.MaxSearchRows : totalCount;
-            int totalPages = effectiveTotalCount == 0
-                ? 0
-                : (int)Math.Ceiling(effectiveTotalCount / (double)pageSize);
-
-            long skipCountLong = ((long)page - 1L) * pageSize;
-            if (effectiveTotalCount <= 0 || skipCountLong >= effectiveTotalCount) {
-                return new PagedResultDto<JourneyListItemDto> {
-                    Items = Array.Empty<JourneyListItemDto>(),
-                    Page = page,
-                    PageSize = pageSize,
-                    TotalCount = totalCount,
-                    EffectiveTotalCount = effectiveTotalCount,
-                    TotalPages = totalPages,
-                    IsLimitReached = isLimitReached
-                };
+            PaginationWindow pagination = PaginationWindow.Create(
+                request.Page,
+                request.PageSize,
+                totalCount,
+                m_searchOptions);
+            if (!pagination.HasItems) {
+                return pagination.ToEmptyResult<JourneyListItemDto>();
             }
 
-            int skipCount = (int)skipCountLong;
-            int remainingRows = effectiveTotalCount - skipCount;
-            int takeCount = Math.Min(pageSize, remainingRows);
-
-            IQueryable<Journey> pagedQuery = ApplySorting(filteredQuery, request, useFrenchNames)
-                .Skip(skipCount)
-                .Take(takeCount);
+            bool useFrenchNames = m_localizer.IsFrench(culture);
+            IQueryable<Journey> pagedQuery = filteredQuery
+                .ApplySorting(request, useFrenchNames)
+                .Skip(pagination.SkipCount)
+                .Take(pagination.TakeCount);
 
             IReadOnlyList<Journey> journeys = await m_journeyRepository.ToListAsync(pagedQuery, cancellationToken);
             List<JourneyListItemDto> mappedItems = m_mapper.MapWithLocalization<List<JourneyListItemDto>>(
@@ -105,15 +85,7 @@ namespace Ptp.Business.Services {
                 culture,
                 m_localizer);
 
-            return new PagedResultDto<JourneyListItemDto> {
-                Items = mappedItems,
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = totalCount,
-                EffectiveTotalCount = effectiveTotalCount,
-                TotalPages = totalPages,
-                IsLimitReached = isLimitReached
-            };
+            return pagination.ToPagedResult(mappedItems);
         }
 
         public async Task<JourneyDetailDto> GetByIdAsync(
@@ -250,134 +222,6 @@ namespace Ptp.Business.Services {
                 .FirstOrDefault();
 
             return conflictedId > 0 ? conflictedId : fallbackJourneyId;
-        }
-
-        private static IQueryable<Journey> ApplyFilters(IQueryable<Journey> query, JourneySearchRequestDto request) {
-            bool hasKeyword = !string.IsNullOrWhiteSpace(request.Keyword);
-            if (hasKeyword) {
-                string normalizedKeyword = request.Keyword!.Trim().ToLower();
-                query = query.Where(journey =>
-                    journey.Name.ToLower().Contains(normalizedKeyword)
-                    || journey.Description.ToLower().Contains(normalizedKeyword));
-            }
-
-            if (request.Status.HasValue) {
-                JourneyStatus targetStatus = request.Status.Value;
-                query = query.Where(journey => journey.Status == targetStatus);
-            }
-
-            if (request.CountryId.HasValue) {
-                long targetCountryId = request.CountryId.Value;
-                query = query.Where(journey => journey.CountryId == targetCountryId);
-            }
-
-            if (request.CurrencyId.HasValue) {
-                long targetCurrencyId = request.CurrencyId.Value;
-                query = query.Where(journey => journey.CurrencyId == targetCurrencyId);
-            }
-
-            if (request.AmountFrom.HasValue) {
-                decimal minAmount = request.AmountFrom.Value;
-                query = query.Where(journey => journey.Amount.HasValue && journey.Amount.Value >= minAmount);
-            }
-
-            if (request.AmountTo.HasValue) {
-                decimal maxAmount = request.AmountTo.Value;
-                query = query.Where(journey => journey.Amount.HasValue && journey.Amount.Value <= maxAmount);
-            }
-
-            if (request.StartDateFrom.HasValue) {
-                DateOnly startFrom = request.StartDateFrom.Value;
-                query = query.Where(journey => journey.StartDate >= startFrom);
-            }
-
-            if (request.StartDateTo.HasValue) {
-                DateOnly startTo = request.StartDateTo.Value;
-                query = query.Where(journey => journey.StartDate <= startTo);
-            }
-
-            if (request.EndDateFrom.HasValue) {
-                DateOnly endFrom = request.EndDateFrom.Value;
-                query = query.Where(journey => journey.EndDate.HasValue && journey.EndDate.Value >= endFrom);
-            }
-
-            if (request.EndDateTo.HasValue) {
-                DateOnly endTo = request.EndDateTo.Value;
-                query = query.Where(journey => journey.EndDate.HasValue && journey.EndDate.Value <= endTo);
-            }
-
-            return query;
-        }
-
-        private static IQueryable<Journey> ApplySorting(
-            IQueryable<Journey> query,
-            JourneySearchRequestDto request,
-            bool useFrenchNames) {
-            string sortBy = string.IsNullOrWhiteSpace(request.SortBy)
-                ? JourneySortFields.START_DATE
-                : request.SortBy.Trim();
-            bool descending = DESCENDING_DIRECTION.Equals(request.SortDirection, StringComparison.OrdinalIgnoreCase);
-
-            bool isNameSort = JourneySortFields.NAME.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isNameSort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.Name).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Name).ThenBy(journey => journey.Id);
-            }
-
-            bool isDescriptionSort = JourneySortFields.DESCRIPTION.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isDescriptionSort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.Description).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Description).ThenBy(journey => journey.Id);
-            }
-
-            bool isCountrySort = JourneySortFields.COUNTRY.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isCountrySort) {
-                if (useFrenchNames) {
-                    return descending
-                        ? query.OrderByDescending(journey => journey.Country.NameFr).ThenBy(journey => journey.Id)
-                        : query.OrderBy(journey => journey.Country.NameFr).ThenBy(journey => journey.Id);
-                }
-
-                return descending
-                    ? query.OrderByDescending(journey => journey.Country.NameEn).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Country.NameEn).ThenBy(journey => journey.Id);
-            }
-
-            bool isEndDateSort = JourneySortFields.END_DATE.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isEndDateSort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.EndDate).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.EndDate).ThenBy(journey => journey.Id);
-            }
-
-            bool isCurrencySort = JourneySortFields.CURRENCY.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isCurrencySort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.Currency != null ? journey.Currency.Code : null)
-                        .ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Currency != null ? journey.Currency.Code : null)
-                        .ThenBy(journey => journey.Id);
-            }
-
-            bool isAmountSort = JourneySortFields.AMOUNT.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isAmountSort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.Amount).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Amount).ThenBy(journey => journey.Id);
-            }
-
-            bool isStatusSort = JourneySortFields.STATUS.Equals(sortBy, StringComparison.OrdinalIgnoreCase);
-            if (isStatusSort) {
-                return descending
-                    ? query.OrderByDescending(journey => journey.Status).ThenBy(journey => journey.Id)
-                    : query.OrderBy(journey => journey.Status).ThenBy(journey => journey.Id);
-            }
-
-            return descending
-                ? query.OrderByDescending(journey => journey.StartDate).ThenBy(journey => journey.Id)
-                : query.OrderBy(journey => journey.StartDate).ThenBy(journey => journey.Id);
         }
 
         #endregion Methods
